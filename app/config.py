@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     nest_timeout_seconds: float = 5.0
 
     # LLM: semua penyedia dipanggil lewat endpoint OpenAI-compatible.
-    llm_provider: str = 'gemini'
+    llm_provider: str = 'groq'
     llm_model: str = ''
     gemini_api_key: str = ''
     groq_api_key: str = ''

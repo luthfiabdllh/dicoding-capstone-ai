@@ -14,7 +14,11 @@ def create_llm(settings: Settings) -> LLM:
         settings.llm_provider, ''
     )
     return OpenAICompatibleLLM(
-        settings.llm_provider, api_key, settings.llm_model, settings.llm_timeout_seconds
+        settings.llm_provider,
+        api_key,
+        settings.llm_model,
+        settings.llm_timeout_seconds,
+        settings.llm_max_retries,
     )
 
 

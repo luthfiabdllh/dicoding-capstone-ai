@@ -33,6 +33,17 @@ HEARTBEAT_SECONDS = 15.0
 logger = logging.getLogger('chatbot')
 
 
+def _configure_logging() -> None:
+    # Uvicorn hanya mengatur loggernya sendiri; tanpa ini log INFO giliran chat hilang.
+    if logger.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('%(message)s'))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     cart: list[CartLine] = Field(default_factory=list, max_length=MAX_LINES)
@@ -70,6 +81,7 @@ def create_app(
     store: SessionStore | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    _configure_logging()
     limiter = IpRateLimiter(settings.max_messages_per_ip_per_minute)
     resources: dict = {'llm': llm, 'context': context_provider, 'store': store}
 

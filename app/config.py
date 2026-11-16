@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     gemini_api_key: str = ''
     groq_api_key: str = ''
     llm_timeout_seconds: float = 30.0
+    # Coba ulang SDK (menunggu retry-after) untuk 429/5xx; naikkan hanya di tier dengan kuota kecil.
+    llm_max_retries: int = Field(default=1, ge=0, le=10)
     max_output_tokens: int = 600
     # Harga USD per 1 juta token untuk kolom cost_estimate; cek halaman harga penyedia.
     llm_price_input_per_mtok: float = 0.0

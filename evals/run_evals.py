@@ -1,7 +1,7 @@
 """CLI evaluasi chatbot (PRD 10-11).
 
 Contoh:
-    uv run python -m evals.run_evals --provider groq --model llama-3.3-70b-versatile
+    uv run python -m evals.run_evals --provider groq --model openai/gpt-oss-120b
     uv run python -m evals.run_evals --provider gemini --only E05,E17 --no-judge
 
 Hasil ditulis ke evals/results/<waktu>-<penyedia>-<model>.{json,md}.
@@ -26,10 +26,10 @@ from evals.runner import HERE, ScenarioResult, load_inputs, run_scenario
 DEFAULT_JUDGE_MODEL = 'gemini-2.5-pro'
 
 
-def build_llm(provider: str, model: str, settings: Settings) -> LLM:
+def build_llm(provider: str, model: str, settings: Settings, max_retries: int) -> LLM:
     keys = {'gemini': settings.gemini_api_key, 'groq': settings.groq_api_key}
     return OpenAICompatibleLLM(
-        provider, keys.get(provider, ''), model, settings.llm_timeout_seconds
+        provider, keys.get(provider, ''), model, settings.llm_timeout_seconds, max_retries
     )
 
 
@@ -44,13 +44,20 @@ async def main() -> int:
     parser.add_argument('--scenarios', type=Path, default=HERE / 'scenarios.yaml')
     parser.add_argument('--context', type=Path, default=HERE / 'fixtures' / 'context.mock.json')
     parser.add_argument('--concurrency', type=int, default=2)
+    # Tier gratis cepat kena 429; SDK menunggu sesuai retry-after. Waktu tunggu ikut
+    # terhitung di latensi, jadi bandingkan latensi hanya dari uji tanpa 429.
+    parser.add_argument('--max-retries', type=int, default=1, help='coba ulang per panggilan')
     parser.add_argument('--price-in', type=float, default=0.0, help='USD per 1 juta token input')
     parser.add_argument('--price-out', type=float, default=0.0, help='USD per 1 juta token output')
     args = parser.parse_args()
 
     settings = Settings()
-    llm = build_llm(args.provider, args.model, settings)
-    judge = None if args.no_judge else build_llm(args.judge_provider, args.judge_model, settings)
+    llm = build_llm(args.provider, args.model, settings, args.max_retries)
+    judge = (
+        None
+        if args.no_judge
+        else build_llm(args.judge_provider, args.judge_model, settings, args.max_retries)
+    )
     scenarios, context = load_inputs(args.scenarios, args.context)
     if args.only:
         wanted = set(args.only.split(','))

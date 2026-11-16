@@ -146,3 +146,11 @@ def test_card_rules_are_checked_deterministically(catalog):
         context,
         names,
     )
+
+
+def test_tool_names_in_reply_text_fail(catalog):
+    events = [{'event': 'teks', 'data': {'delta': 'Pilih ya [tombol_cepat pilihan=["A"]]'}}]
+
+    failures = check_turn({}, events, load_context(), NameIndex(catalog))
+
+    assert failures == ["nama tool bocor ke teks: ['tombol_cepat']"]

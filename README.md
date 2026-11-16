@@ -55,7 +55,7 @@ Isi `GEMINI_API_KEY` dan/atau `GROQ_API_KEY` di `.env`, lalu:
 
 ```bash
 # satu model, dinilai Gemini kelas besar
-uv run python -m evals.run_evals --provider groq --model llama-3.3-70b-versatile
+uv run python -m evals.run_evals --provider groq --model openai/gpt-oss-120b
 uv run python -m evals.run_evals --provider gemini --model gemini-2.5-flash
 
 # cepat: beberapa skenario, tanpa penilai LLM

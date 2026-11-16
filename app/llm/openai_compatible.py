@@ -15,13 +15,20 @@ PROVIDERS = {
     },
     'groq': {
         'base_url': 'https://api.groq.com/openai/v1',
-        'default_model': 'llama-3.3-70b-versatile',
+        'default_model': 'openai/gpt-oss-120b',
     },
 }
 
 
 class OpenAICompatibleLLM:
-    def __init__(self, provider: str, api_key: str, model: str = '', timeout: float = 30.0):
+    def __init__(
+        self,
+        provider: str,
+        api_key: str,
+        model: str = '',
+        timeout: float = 30.0,
+        max_retries: int = 1,
+    ):
         if provider not in PROVIDERS:
             raise ValueError(f'Penyedia LLM tidak dikenal: {provider}')
         if not api_key:
@@ -30,7 +37,7 @@ class OpenAICompatibleLLM:
         self.provider = provider
         self.model = model or config['default_model']
         self.client = AsyncOpenAI(
-            api_key=api_key, base_url=config['base_url'], timeout=timeout, max_retries=1
+            api_key=api_key, base_url=config['base_url'], timeout=timeout, max_retries=max_retries
         )
 
     async def stream(

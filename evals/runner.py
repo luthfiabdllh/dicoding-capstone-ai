@@ -16,6 +16,7 @@ from app.cart import CartError, CartLine, WorkingCart, cart_line_id
 from app.catalog import Catalog, ChatContext
 from app.llm.base import LLM
 from app.store import SessionState
+from app.tools import TOOLS
 
 HERE = Path(__file__).parent
 MAX_LINE_QUANTITY = 20
@@ -164,6 +165,10 @@ def check_turn(
         failures.append(f'keranjang_berubah seharusnya {expect["keranjang_berubah"]}')
     if expect.get('tombol_cepat') and 'tombol_cepat' not in kinds:
         failures.append('tombol_cepat tidak muncul')
+    text = ''.join(item['data']['delta'] for item in events if item['event'] == 'teks')
+    leaked = sorted(name for name in TOOLS if name in text)
+    if leaked:
+        failures.append(f'nama tool bocor ke teks: {leaked}')
 
     cards = [item['data'] for item in events if item['event'] == 'kartu_menu']
     card_ids = [menu_id for card in cards for menu_id in card['menuItemIds']]

@@ -1,0 +1,621 @@
+{
+  "generatedAt": "2026-11-16T10:00:00.000Z",
+  "tenant": {
+    "name": "Banyu Bening (MOCK)",
+    "city": "Salatiga",
+    "timezone": "Asia/Jakarta",
+    "paymentMethods": [
+      {
+        "method": "cash",
+        "enabled": true
+      },
+      {
+        "method": "qris",
+        "enabled": true
+      }
+    ],
+    "priceIncludesTax": false,
+    "taxRateBps": 1100,
+    "knowledge": "Jam buka: Senin-Jumat 10.00-22.00, Sabtu-Minggu 09.00-23.00. Dapur tutup 30 menit sebelum resto tutup.\nPembayaran: tunai dan QRIS. Belum menerima kartu debit/kredit.\nSemua menu halal. Tersedia mushola, toilet, dan area parkir motor serta mobil.\nWi-Fi gratis: nama jaringan BanyuBening-Guest, kata sandi ditanyakan ke kasir.\nPesanan dibawa pulang bisa, tambahan biaya kemasan dihitung kasir.\nReservasi untuk lebih dari 10 orang lewat WhatsApp resto, tanyakan nomornya ke staf.\nTingkat pedas bisa diminta saat memesan untuk menu yang punya pilihan level pedas."
+  },
+  "table": {
+    "code": "M05",
+    "name": "Meja 05"
+  },
+  "categories": [
+    {
+      "id": "a8cd0773-6057-5532-baa2-58373855a69d",
+      "name": "Makanan Utama",
+      "items": [
+        {
+          "id": "4efda6af-36f8-5450-b8ec-228757e5c582",
+          "name": "Nasi Goreng Spesial",
+          "description": "Nasi goreng dengan telur, ayam suwir, dan acar",
+          "price": 28000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "dcc4d375-1f9a-5a12-b9b5-e7a1644af6d5",
+              "name": "Level Pedas",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "ac663203-fe31-57f3-8c90-106b13642393",
+                  "name": "Tidak pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "88ca38a8-4012-5562-ac53-bfeef4e902c4",
+                  "name": "Sedang",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "65ca122b-1bd2-5629-8f7c-f127d6b1c556",
+                  "name": "Pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "5b011637-48a1-5c05-a0a2-28a16b87f7c4",
+                  "name": "Extra pedas",
+                  "priceDelta": 0
+                }
+              ]
+            },
+            {
+              "id": "b582c890-0d52-50d4-895e-ebecf80b451f",
+              "name": "Tambahan",
+              "minSelections": 0,
+              "maxSelections": 3,
+              "choices": [
+                {
+                  "id": "464d48a7-b297-5b91-a0b9-4d7dbd25fa01",
+                  "name": "Telur ceplok",
+                  "priceDelta": 5000
+                },
+                {
+                  "id": "25389633-ac41-59f3-a550-729079ba62c5",
+                  "name": "Kerupuk",
+                  "priceDelta": 2000
+                },
+                {
+                  "id": "7195e15e-84d2-5c15-ada4-3e479b858384",
+                  "name": "Sosis",
+                  "priceDelta": 6000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "6cb12a0b-4824-59bd-be0e-85ebc70ae421",
+          "name": "Nasi Goreng Seafood",
+          "description": "Nasi goreng dengan udang dan cumi",
+          "price": 35000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "350ca815-a5f9-50c2-8231-9a494add1ce5",
+              "name": "Level Pedas",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "03cad7e8-5635-52e8-bbf2-b57332623fc2",
+                  "name": "Tidak pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "e4e83190-97f3-5b42-b99d-ff97103ac4e7",
+                  "name": "Sedang",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "8cb03d6d-8508-51b3-98e3-970b2f77da6f",
+                  "name": "Pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "ed6555a4-793d-5b29-92ee-3147dadf98f4",
+                  "name": "Extra pedas",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "5f059850-3f68-52b0-81cd-417b46723d41",
+          "name": "Nasi Goreng Kampung",
+          "description": "Nasi goreng terasi dengan teri",
+          "price": 25000,
+          "effectiveAvailable": false,
+          "optionGroups": [
+            {
+              "id": "99819fce-6062-525b-87dd-87f72ccb74b5",
+              "name": "Level Pedas",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "83f346af-eaf6-5ecb-8799-5f4e935743c2",
+                  "name": "Tidak pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "2ee54078-c886-57c8-bd7e-212de48bf767",
+                  "name": "Sedang",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "5eb5b5e3-28a1-535b-a377-e44fbd21dbdc",
+                  "name": "Pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "6a49b08a-3432-517c-ab60-423e5b0e14e6",
+                  "name": "Extra pedas",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "e1866acf-579b-5647-9859-00146fc58972",
+          "name": "Mie Goreng Jawa",
+          "description": "Mie kuning dimasak arang dengan sayur dan telur",
+          "price": 25000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "cde8ba91-141c-501b-ae82-c54fa756138b",
+              "name": "Level Pedas",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "72fa1243-0134-5d9e-8594-c15782ae809b",
+                  "name": "Tidak pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "e6d8534f-4aab-5416-84be-aa35c2144210",
+                  "name": "Sedang",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "f9f45a57-2e08-5517-8934-04a622203b85",
+                  "name": "Pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "9e006d46-60bd-5f91-bc51-6bc18643e847",
+                  "name": "Extra pedas",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "984d9ae7-ff07-569d-a9ec-e7689c282205",
+          "name": "Mie Rebus Jawa",
+          "description": "Mie kuah kaldu ayam dengan sayur dan telur",
+          "price": 25000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "460f4286-b772-521b-8d31-79892c3caf65",
+              "name": "Level Pedas",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "60a37ae8-5f4a-5c84-9796-098ff35bb545",
+                  "name": "Tidak pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "dbb308ac-3f37-5aa2-84bb-b02053354b69",
+                  "name": "Sedang",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "f156439e-0d7a-5dc0-b901-8b98136e9112",
+                  "name": "Pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "a0d11f1e-0245-556b-8520-9740120efe7c",
+                  "name": "Extra pedas",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "916b5e16-9a81-5305-9d96-45a39841d1cb",
+          "name": "Ayam Penyet",
+          "description": "Ayam goreng penyet dengan sambal bawang, lalapan, dan nasi",
+          "price": 30000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "6cd7ae31-4618-5856-9e0e-26b74e3c1285",
+              "name": "Bagian Ayam",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "8269831b-66f1-5905-be2d-9ecbec58c314",
+                  "name": "Paha",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "532cf143-5d8c-5659-8459-afcb4b5533a6",
+                  "name": "Dada",
+                  "priceDelta": 3000
+                }
+              ]
+            },
+            {
+              "id": "acd022fb-a31e-5185-9d07-4059328f7a85",
+              "name": "Level Sambal",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "c83ab7a0-11a2-508a-a208-a62372602026",
+                  "name": "Sedang",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "1200c0b0-54ff-51a4-a110-145166ff0675",
+                  "name": "Pedas",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "c78761be-5619-5f70-afa4-94c86c5041fd",
+                  "name": "Extra pedas",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bcdaaeae-cf5d-5e2a-be1b-e2a1b0b2e752",
+          "name": "Ayam Bakar Madu",
+          "description": "Ayam bakar bumbu madu dengan lalapan",
+          "price": 32000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "576f56e7-419e-50bd-abde-54ed4dabdd97",
+              "name": "Nasi",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "e2b16306-3767-5251-ac78-3eebb42db6b8",
+                  "name": "Nasi putih",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "1d62fe39-f1bc-51d9-91cf-6112c9ff51fd",
+                  "name": "Nasi uduk",
+                  "priceDelta": 3000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "5c9b71b9-0153-560d-9ae4-abdba3f34b7c",
+          "name": "Soto Ayam",
+          "description": "Soto bening dengan suun, taburan seledri, dan nasi",
+          "price": 22000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        },
+        {
+          "id": "ecb280ab-5238-5c75-bfb9-30d08bd66dc0",
+          "name": "Gado-gado",
+          "description": "Sayur rebus, lontong, tahu, dan telur dengan saus kacang",
+          "price": 20000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        }
+      ]
+    },
+    {
+      "id": "dff7080a-f4eb-5148-a1f8-591a7aa2d7cd",
+      "name": "Camilan",
+      "items": [
+        {
+          "id": "7a5b58a7-faa5-5a1e-951f-5eab5d9e2793",
+          "name": "Tahu Crispy",
+          "description": "Tahu goreng tepung dengan cabai rawit",
+          "price": 15000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        },
+        {
+          "id": "f7429e8b-751e-5ee7-93f9-832addcbba76",
+          "name": "Pisang Goreng Keju",
+          "description": "Pisang goreng dengan parutan keju dan susu kental manis",
+          "price": 18000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        },
+        {
+          "id": "6eeec5cb-4446-5ad1-ad6a-9448507f0aa9",
+          "name": "Kentang Goreng",
+          "description": "Kentang goreng dengan saus sambal",
+          "price": 17000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        }
+      ]
+    },
+    {
+      "id": "ae038968-dccd-58df-9228-00f5ddb7d3d6",
+      "name": "Minuman",
+      "items": [
+        {
+          "id": "267aa787-f055-5810-b66c-8aea9b6192e1",
+          "name": "Teh Melati",
+          "description": "Teh melati seduh",
+          "price": 6000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "7270ca80-4955-5714-9656-1b992d735a53",
+              "name": "Gula",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "8fb6e432-14ae-5f8e-9dfb-2eb541096fd2",
+                  "name": "Normal",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "e74388ec-644e-53ac-bbde-c4ec6f502149",
+                  "name": "Sedikit",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "9cf4c0a6-d3d0-516c-8e92-c5f8e99e5e6f",
+                  "name": "Tanpa gula",
+                  "priceDelta": 0
+                }
+              ]
+            },
+            {
+              "id": "82c764cc-146c-5802-9836-e68c9ad22b8d",
+              "name": "Penyajian",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "a95d0984-fab9-5123-8717-8868cb3a298f",
+                  "name": "Dingin",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "3dd440b8-3397-5916-aab5-ec3dfb80f7b1",
+                  "name": "Hangat",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b2ae52e3-680a-5c81-b717-1897ac872dcc",
+          "name": "Jeruk Peras",
+          "description": "Jeruk peras segar",
+          "price": 10000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "1384cc15-9d74-5583-8355-ccbffd844073",
+              "name": "Gula",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "f9134532-8cac-5bc1-9d73-1810d636dbc8",
+                  "name": "Normal",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "c9554cf4-945a-57e3-ac28-90ee4d8cfec2",
+                  "name": "Sedikit",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "c6160826-a489-5755-a3a0-65b539b80222",
+                  "name": "Tanpa gula",
+                  "priceDelta": 0
+                }
+              ]
+            },
+            {
+              "id": "c6da5c9b-1258-56fe-8aae-a56c080fbf00",
+              "name": "Penyajian",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "ce758b6d-d237-5679-8229-be0d30d5d1e9",
+                  "name": "Dingin",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "b9382e69-5035-54b8-aa87-8d0c3878ee00",
+                  "name": "Hangat",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "df6de668-386c-5705-b5dd-d458fff351b4",
+          "name": "Kopi Susu Gula Aren",
+          "description": "Espresso, susu segar, dan gula aren",
+          "price": 18000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "6c8e1b1d-674f-57f5-b365-e79536d324f9",
+              "name": "Penyajian",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "2338b679-604c-572b-8f2c-fea733ead640",
+                  "name": "Dingin",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "6bcbaf60-a809-5179-89b4-7204f77b2297",
+                  "name": "Hangat",
+                  "priceDelta": 0
+                }
+              ]
+            },
+            {
+              "id": "3f96cfae-7bef-5d66-9b10-a7a591fe4225",
+              "name": "Tambahan",
+              "minSelections": 0,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "f2861840-7d38-5456-a5ae-40f04aaa054e",
+                  "name": "Extra shot",
+                  "priceDelta": 5000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "655db3a5-918a-519d-899e-797f7cb3e58e",
+          "name": "Jus Alpukat",
+          "description": "Alpukat segar dengan susu cokelat",
+          "price": 15000,
+          "effectiveAvailable": true,
+          "optionGroups": [
+            {
+              "id": "d85f82a0-baa0-59d8-86e6-a77549f20dbf",
+              "name": "Gula",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "16530aa7-63fc-5755-b71c-6b13046f7c2a",
+                  "name": "Normal",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "cf16417c-e19a-5d60-a746-a67b954f55bd",
+                  "name": "Sedikit",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "a00387a3-84eb-562a-b728-916923d9b3d2",
+                  "name": "Tanpa gula",
+                  "priceDelta": 0
+                }
+              ]
+            },
+            {
+              "id": "c7517161-2169-583b-aa82-18bd328e39b2",
+              "name": "Topping",
+              "minSelections": 0,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "b1c103e5-bfb0-5882-a88b-0cfdb1cfc6c2",
+                  "name": "Meses cokelat",
+                  "priceDelta": 3000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "3b567fb5-c8eb-5b65-8ef7-a4ea79e73bf2",
+          "name": "Teh Tarik",
+          "description": "Teh susu ala Malaysia",
+          "price": 15000,
+          "effectiveAvailable": false,
+          "optionGroups": [
+            {
+              "id": "a25584df-347d-52bf-943f-3d6ccd2aa9a2",
+              "name": "Penyajian",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "choices": [
+                {
+                  "id": "3bae4918-0b52-5e58-a449-808b124e8abd",
+                  "name": "Dingin",
+                  "priceDelta": 0
+                },
+                {
+                  "id": "b96cb580-1199-587a-a01a-7687fcd96658",
+                  "name": "Hangat",
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "e8121dc8-591d-5172-8ef8-33b1f2ba732d",
+          "name": "Air Mineral",
+          "description": "Botol 600 ml",
+          "price": 5000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        }
+      ]
+    },
+    {
+      "id": "b2c2b996-5ce9-5e2b-a7b5-4d5b71279e29",
+      "name": "Pencuci Mulut",
+      "items": [
+        {
+          "id": "ef01214a-c393-508a-8da5-d230e626325a",
+          "name": "Es Campur",
+          "description": "Serutan es dengan buah, cincau, dan sirup",
+          "price": 18000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        },
+        {
+          "id": "507aa95d-8d5a-5550-b754-e0918543d7f1",
+          "name": "Puding Cokelat",
+          "description": "Puding cokelat dengan vla vanila",
+          "price": 12000,
+          "effectiveAvailable": true,
+          "optionGroups": []
+        }
+      ]
+    }
+  ],
+  "bestSellers": [
+    "4efda6af-36f8-5450-b8ec-228757e5c582",
+    "267aa787-f055-5810-b66c-8aea9b6192e1",
+    "916b5e16-9a81-5305-9d96-45a39841d1cb",
+    "df6de668-386c-5705-b5dd-d458fff351b4",
+    "e1866acf-579b-5647-9859-00146fc58972",
+    "b2ae52e3-680a-5c81-b717-1897ac872dcc",
+    "f7429e8b-751e-5ee7-93f9-832addcbba76"
+  ]
+}

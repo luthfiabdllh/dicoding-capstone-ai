@@ -1,0 +1,44 @@
+from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file='.env', extra='ignore')
+
+    # Saklar global; saklar per tenant ada di Nest (`chatbot_enabled`).
+    chatbot_enabled: bool = True
+    cors_origins: list[str] = Field(default_factory=lambda: ['http://www.tumbass.localhost:5173'])
+
+    # Nest
+    nest_url: str = 'http://localhost:4050'
+    chatbot_service_token: str = ''
+    chat_session_public_key: str = ''
+    nest_timeout_seconds: float = 5.0
+
+    # LLM: semua penyedia dipanggil lewat endpoint OpenAI-compatible.
+    llm_provider: str = 'gemini'
+    llm_model: str = ''
+    gemini_api_key: str = ''
+    groq_api_key: str = ''
+    llm_timeout_seconds: float = 30.0
+    max_output_tokens: int = 600
+
+    # Batas penggunaan (kontrak-chatbot.md 5.4)
+    max_messages_per_session: int = 40
+    max_messages_per_ip_per_minute: int = 20
+    max_message_length: int = 500
+    max_tool_steps: int = 6
+    history_turns: int = 10
+
+    @field_validator('chat_session_public_key')
+    @classmethod
+    def expand_pem_newlines(cls, value: str) -> str:
+        # PEM dari environment sering ditulis satu baris dengan `\n` literal.
+        return value.replace('\\n', '\n').strip()
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

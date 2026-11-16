@@ -18,16 +18,30 @@ import yaml
 
 HERE = Path(__file__).parent
 SCENARIO_KEYS = {
-    'id', 'kategori', 'deskripsi', 'konteks', 'keranjang_awal', 'giliran',
-    'keranjang_akhir', 'tidak_boleh',
+    'id',
+    'kategori',
+    'deskripsi',
+    'konteks',
+    'keranjang_awal',
+    'giliran',
+    'keranjang_akhir',
+    'tidak_boleh',
 }
 TURN_KEYS = {'pengguna', 'aksi_ui', 'harap'}
 EXPECT_KEYS = {
-    'keranjang_berubah', 'tombol_cepat', 'kartu_menu', 'bertanya', 'menjawab',
+    'keranjang_berubah',
+    'tombol_cepat',
+    'kartu_menu',
+    'bertanya',
+    'menjawab',
     'tidak_boleh',
 }
 CARD_KEYS = {
-    'min', 'max', 'berisi', 'berisi_salah_satu', 'tidak_berisi',
+    'min',
+    'max',
+    'berisi',
+    'berisi_salah_satu',
+    'tidak_berisi',
     'hanya_dari_terlaris',
 }
 LINE_KEYS = {'menu', 'jumlah', 'opsi', 'catatan'}
@@ -45,11 +59,7 @@ def main() -> int:
     )
     context = json.loads(context_path.read_text())
     scenarios = yaml.safe_load(scenarios_path.read_text())
-    menu = {
-        item['name']: item
-        for category in context['categories']
-        for item in category['items']
-    }
+    menu = {item['name']: item for category in context['categories'] for item in category['items']}
     errors: list[str] = []
 
     if not isinstance(scenarios, list) or len(scenarios) < MIN_SCENARIOS:

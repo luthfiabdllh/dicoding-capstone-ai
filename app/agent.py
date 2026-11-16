@@ -1,0 +1,131 @@
+"""Loop agen satu giliran: panggil model, jalankan tool, alirkan event SSE (kontrak 5.2)."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+
+from app.cart import CartLine, WorkingCart
+from app.catalog import Catalog
+from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, Usage
+from app.prompts import system_prompt, turn_context
+from app.store import SessionState
+from app.tools import TurnState, execute_tool, tool_definitions
+
+FALLBACK_TEXT = 'Maaf, aku belum bisa memproses itu. Coba ulangi dengan kalimat lain, ya.'
+
+
+@dataclass
+class TurnMetrics:
+    llm_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    tools: list[str] = field(default_factory=list)
+    first_text_ms: float | None = None
+    total_ms: float = 0.0
+    error: str | None = None
+
+
+def event(name: str, data: dict) -> dict:
+    return {'event': name, 'data': data}
+
+
+async def run_turn(
+    llm: LLM,
+    catalog: Catalog,
+    session: SessionState,
+    cart_lines: list[CartLine],
+    message: str,
+    *,
+    max_steps: int,
+    max_output_tokens: int,
+    history_turns: int,
+    metrics: TurnMetrics | None = None,
+) -> AsyncIterator[dict]:
+    metrics = metrics or TurnMetrics()
+    started = time.perf_counter()
+    state = TurnState(catalog, WorkingCart(catalog, cart_lines), session)
+    messages: list[dict] = [
+        {'role': 'system', 'content': system_prompt(catalog)},
+        *session.llm_history(history_turns),
+        {
+            'role': 'user',
+            'content': (
+                f'{turn_context(state.cart.describe(), session.upsell_done)}\n\n'
+                f'PESAN PELANGGAN:\n{message}'
+            ),
+        },
+    ]
+    tools = tool_definitions()
+    reply_parts: list[str] = []
+
+    try:
+        for step in range(max_steps + 1):
+            # Langkah terakhir tanpa tool memaksa model menutup dengan teks.
+            step_tools = tools if step < max_steps else []
+            step_text: list[str] = []
+            calls = None
+            metrics.llm_calls += 1
+            async for item in llm.stream(messages, step_tools, max_output_tokens):
+                if isinstance(item, TextDelta):
+                    if metrics.first_text_ms is None:
+                        metrics.first_text_ms = (time.perf_counter() - started) * 1000
+                    if not step_text and reply_parts:
+                        yield event('teks', {'delta': ' '})
+                    step_text.append(item.text)
+                    yield event('teks', {'delta': item.text})
+                elif isinstance(item, ToolCalls):
+                    calls = item.calls
+                elif isinstance(item, Usage):
+                    metrics.input_tokens += item.input_tokens
+                    metrics.output_tokens += item.output_tokens
+            if step_text:
+                reply_parts.append(''.join(step_text).strip())
+            assistant: dict = {'role': 'assistant', 'content': ''.join(step_text) or None}
+            if calls:
+                assistant['tool_calls'] = [
+                    {
+                        'id': c.id,
+                        'type': 'function',
+                        'function': {'name': c.name, 'arguments': c.arguments},
+                    }
+                    for c in calls
+                ]
+            messages.append(assistant)
+            if not calls:
+                break
+            for call in calls:
+                metrics.tools.append(call.name)
+                cards_before = len(state.cards)
+                result = execute_tool(state, call.name, call.arguments)
+                messages.append({'role': 'tool', 'tool_call_id': call.id, 'content': result})
+                for card in state.cards[cards_before:]:
+                    yield event('kartu_menu', card)
+    except LLMError as error:
+        metrics.error = str(error)
+        metrics.total_ms = (time.perf_counter() - started) * 1000
+        # Operasi keranjang dibuang supaya giliran gagal tidak menerapkan setengah perubahan.
+        yield event(
+            'galat',
+            {
+                'kode': 'UPSTREAM_UNAVAILABLE',
+                'pesan': 'Maaf, asisten sedang bermasalah. Kamu tetap bisa memesan lewat menu.',
+            },
+        )
+        return
+
+    if not reply_parts:
+        reply_parts.append(FALLBACK_TEXT)
+        yield event('teks', {'delta': FALLBACK_TEXT})
+    if state.cart.operations:
+        yield event(
+            'keranjang_berubah',
+            {'operasi': [op.model_dump(exclude_none=True) for op in state.cart.operations]},
+        )
+    if state.quick_replies:
+        yield event('tombol_cepat', {'pilihan': state.quick_replies})
+    session.remember(message, ' '.join(reply_parts), state.cards)
+    metrics.total_ms = (time.perf_counter() - started) * 1000
+    yield event('selesai', {'messageId': str(uuid.uuid4())})

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+.env.local
+# Hasil evaluasi berisi transkrip; simpan yang dipakai untuk laporan secara sengaja.
+evals/results/

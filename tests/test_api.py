@@ -1,0 +1,176 @@
+import json
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.auth import ChatAuthError, verify_chat_token
+from app.config import Settings
+from app.llm.fake import FakeLLM, Step
+from app.main import create_app
+from app.nest_client import UpstreamError
+from tests.conftest import PUBLIC_KEY, load_context, mint_token
+
+
+class FakeContext:
+    def __init__(self, error: Exception | None = None):
+        self.error = error
+        self.calls = 0
+
+    async def get_context(self, claims):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return load_context()
+
+
+def make_client(steps=None, context=None, **settings_overrides):
+    settings = Settings(
+        _env_file=None,
+        chat_session_public_key=PUBLIC_KEY,
+        llm_provider='fake',
+        **settings_overrides,
+    )
+    llm = FakeLLM(steps or [])
+    context = context or FakeContext()
+    client = TestClient(create_app(settings, llm=llm, context_provider=context))
+    return client, llm, context
+
+
+def send(client, token, message='halo', client_message_id=None, cart=None):
+    return client.post(
+        '/v1/chat/messages',
+        headers={'Authorization': f'Bearer {token}'},
+        json={
+            'message': message,
+            'cart': cart or [],
+            'clientMessageId': client_message_id or str(uuid.uuid4()),
+        },
+    )
+
+
+def parse_sse(body: str) -> list[dict]:
+    events = []
+    for block in body.strip().split('\n\n'):
+        lines = dict(line.split(': ', 1) for line in block.splitlines() if ': ' in line)
+        if 'event' in lines:
+            events.append({'event': lines['event'], 'data': json.loads(lines['data'])})
+    return events
+
+
+def test_streams_events_as_sse():
+    client, _, _ = make_client([Step(text='Halo, mau pesan apa?')])
+    with client:
+        response = send(client, mint_token())
+
+    assert response.status_code == 200
+    assert response.headers['content-type'].startswith('text/event-stream')
+    assert response.headers['x-accel-buffering'] == 'no'
+    events = parse_sse(response.text)
+    assert events[0]['event'] == 'teks' and events[-1]['event'] == 'selesai'
+
+
+@pytest.mark.parametrize(
+    ('headers', 'code'),
+    [
+        ({}, 'TOKEN_INVALID'),
+        ({'Authorization': f'Bearer {mint_token(expires_in=-120)}'}, 'TOKEN_EXPIRED'),
+        ({'Authorization': 'Bearer palsu'}, 'TOKEN_INVALID'),
+    ],
+)
+def test_rejects_missing_invalid_and_expired_tokens(headers, code):
+    client, llm, _ = make_client()
+    with client:
+        response = client.post(
+            '/v1/chat/messages',
+            headers=headers,
+            json={'message': 'halo', 'clientMessageId': str(uuid.uuid4())},
+        )
+
+    assert response.status_code == 401
+    assert response.json()['kode'] == code
+    assert llm.calls == []
+
+
+def test_rejects_long_messages_and_bad_bodies():
+    client, _, _ = make_client()
+    with client:
+        too_long = send(client, mint_token(), message='a' * 501)
+        bad = client.post(
+            '/v1/chat/messages',
+            headers={'Authorization': f'Bearer {mint_token()}'},
+            json={'message': 'halo'},
+        )
+
+    assert too_long.status_code == 422 and too_long.json()['kode'] == 'MESSAGE_TOO_LONG'
+    assert bad.status_code == 422 and bad.json()['kode'] == 'INVALID_REQUEST'
+
+
+def test_replays_a_retried_message_without_calling_the_model_again():
+    client, llm, _ = make_client([Step(text='Siap.')])
+    token = mint_token(session_id='session-retry')
+    message_id = str(uuid.uuid4())
+    with client:
+        first = send(client, token, client_message_id=message_id)
+        retry = send(client, token, client_message_id=message_id)
+
+    assert len(llm.calls) == 1
+    assert parse_sse(first.text) == parse_sse(retry.text)
+
+
+def test_one_active_turn_per_session():
+    client, _, _ = make_client()
+    token = mint_token(session_id='busy-session')
+    with client:
+        client.app.state.store.get(verify_chat_token(token, PUBLIC_KEY)).active_turn = True
+        response = send(client, token)
+
+    assert response.status_code == 409
+    assert response.json()['kode'] == 'TURN_IN_PROGRESS'
+
+
+def test_limits_messages_per_session():
+    client, _, _ = make_client(max_messages_per_session=2)
+    token = mint_token(session_id='chatty')
+    with client:
+        statuses = [send(client, token).status_code for _ in range(3)]
+
+    assert statuses == [200, 200, 429]
+
+
+def test_maps_upstream_and_revoked_sessions():
+    upstream, _, _ = make_client(context=FakeContext(UpstreamError('down')))
+    revoked, _, _ = make_client(
+        context=FakeContext(ChatAuthError('TOKEN_INVALID', 'Sesi chat tidak berlaku lagi.'))
+    )
+    with upstream, revoked:
+        down = send(upstream, mint_token())
+        gone = send(revoked, mint_token())
+
+    assert down.status_code == 503 and down.json()['kode'] == 'UPSTREAM_UNAVAILABLE'
+    assert gone.status_code == 401 and gone.json()['kode'] == 'TOKEN_INVALID'
+
+
+def test_global_switch_disables_the_chatbot():
+    client, llm, context = make_client(chatbot_enabled=False)
+    with client:
+        response = send(client, mint_token())
+
+    assert response.status_code == 403 and response.json()['kode'] == 'CHATBOT_DISABLED'
+    assert context.calls == 0 and llm.calls == []
+
+
+def test_history_is_scoped_to_the_token_session():
+    client, _, _ = make_client([Step(text='Halo!')])
+    mine = mint_token(session_id='mine')
+    other_tenant = mint_token(session_id='mine', tenant_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+    with client:
+        send(client, mine, message='halo')
+        own = client.get('/v1/chat/history', headers={'Authorization': f'Bearer {mine}'})
+        foreign = client.get(
+            '/v1/chat/history', headers={'Authorization': f'Bearer {other_tenant}'}
+        )
+
+    assert [m['peran'] for m in own.json()['pesan']] == ['pengguna', 'asisten']
+    # Session id sama tetapi tenant berbeda tidak boleh membaca riwayat yang sama.
+    assert foreign.json()['pesan'] == []

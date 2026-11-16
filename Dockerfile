@@ -9,6 +9,9 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
 COPY app ./app
+# Migrasi skema `chatbot`: jalankan `alembic upgrade head` sebagai langkah rilis.
+COPY alembic.ini ./
+COPY migrations ./migrations
 
 RUN useradd --create-home --uid 10001 appuser
 USER appuser

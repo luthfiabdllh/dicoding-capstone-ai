@@ -83,7 +83,10 @@ class OpenAICompatibleLLM:
                     ]
                 )
         except openai.OpenAIError as error:
-            raise LLMError(f'{self.provider}: {error.__class__.__name__}') from error
+            status = getattr(error, 'status_code', '')
+            raise LLMError(
+                f'{self.provider}: {error.__class__.__name__} {status}'.strip()
+            ) from error
 
     async def complete_json(self, messages: list[dict], max_tokens: int) -> tuple[str, Usage]:
         try:
@@ -95,7 +98,10 @@ class OpenAICompatibleLLM:
                 response_format={'type': 'json_object'},
             )
         except openai.OpenAIError as error:
-            raise LLMError(f'{self.provider}: {error.__class__.__name__}') from error
+            status = getattr(error, 'status_code', '')
+            raise LLMError(
+                f'{self.provider}: {error.__class__.__name__} {status}'.strip()
+            ) from error
         usage = response.usage
         return response.choices[0].message.content or '{}', Usage(
             usage.prompt_tokens if usage else 0, usage.completion_tokens if usage else 0

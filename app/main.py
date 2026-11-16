@@ -11,6 +11,7 @@ from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
+import anyio
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -26,7 +27,7 @@ from app.config import Settings, get_settings
 from app.llm.base import LLM
 from app.llm.factory import create_llm
 from app.nest_client import ContextProvider, NestContextProvider, UpstreamError
-from app.store import InMemorySessionStore
+from app.store import InMemorySessionStore, SessionStore, StoreError, TurnRecord
 
 HEARTBEAT_SECONDS = 15.0
 logger = logging.getLogger('chatbot')
@@ -66,15 +67,15 @@ def create_app(
     settings: Settings | None = None,
     llm: LLM | None = None,
     context_provider: ContextProvider | None = None,
+    store: SessionStore | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
-    store = InMemorySessionStore()
     limiter = IpRateLimiter(settings.max_messages_per_ip_per_minute)
-    resources: dict = {'llm': llm, 'context': context_provider}
+    resources: dict = {'llm': llm, 'context': context_provider, 'store': store}
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI):
-        client = None
+    async def lifespan(app: FastAPI):
+        client = engine = None
         if resources['context'] is None:
             client = httpx.AsyncClient(
                 base_url=settings.nest_url, timeout=settings.nest_timeout_seconds
@@ -82,12 +83,27 @@ def create_app(
             resources['context'] = NestContextProvider(client, settings.chatbot_service_token)
         if resources['llm'] is None:
             resources['llm'] = create_llm(settings)
+        if resources['store'] is None:
+            if settings.database_url:
+                from app.db import PostgresSessionStore, create_engine
+
+                engine = create_engine(settings.database_url)
+                resources['store'] = PostgresSessionStore(engine)
+            else:
+                logger.warning('DATABASE_URL kosong: riwayat chat disimpan di memori proses.')
+                resources['store'] = InMemorySessionStore()
+        app.state.store = resources['store']
+        purge = asyncio.create_task(_purge_forever(resources['store'], settings))
         yield
+        purge.cancel()
+        with suppress(asyncio.CancelledError):
+            await purge
         if client:
             await client.aclose()
+        if engine:
+            await engine.dispose()
 
     app = FastAPI(title='Tumbass AI', version='0.1.0', lifespan=lifespan)
-    app.state.store = store
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -100,11 +116,23 @@ def create_app(
     async def api_error(_: Request, error: ApiError) -> JSONResponse:
         return JSONResponse({'kode': error.code, 'pesan': error.message}, status_code=error.status)
 
+    @app.exception_handler(StoreError)
+    async def store_error(_: Request, error: StoreError) -> JSONResponse:
+        logger.error(json.dumps({'msg': 'store_error', 'error': str(error)}))
+        return JSONResponse(
+            {'kode': 'UPSTREAM_UNAVAILABLE', 'pesan': 'Asisten sedang tidak tersedia.'},
+            status_code=503,
+        )
+
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, __: RequestValidationError) -> JSONResponse:
         return JSONResponse(
             {'kode': 'INVALID_REQUEST', 'pesan': 'Permintaan tidak valid.'}, status_code=422
         )
+
+    def auth_error(error: ChatAuthError) -> ApiError:
+        status = 403 if error.code == 'CHATBOT_DISABLED' else 401
+        return ApiError(status, error.code, error.message)
 
     def authenticate(request: Request) -> ChatClaims:
         if not settings.chatbot_enabled:
@@ -114,8 +142,7 @@ def create_app(
         try:
             return verify_chat_token(token, settings.chat_session_public_key)
         except ChatAuthError as error:
-            status = 403 if error.code == 'CHATBOT_DISABLED' else 401
-            raise ApiError(status, error.code, error.message) from error
+            raise auth_error(error) from error
 
     @app.get('/health')
     async def health() -> dict:
@@ -123,7 +150,7 @@ def create_app(
 
     @app.get('/v1/chat/history')
     async def history(request: Request) -> dict:
-        session = store.get(authenticate(request))
+        entries = await resources['store'].history(authenticate(request))
         return {
             'pesan': [
                 {
@@ -131,7 +158,7 @@ def create_app(
                     'teks': entry['content'],
                     'kartu': entry['cards'],
                 }
-                for entry in session.history
+                for entry in entries
             ]
         }
 
@@ -145,14 +172,16 @@ def create_app(
                 'MESSAGE_TOO_LONG',
                 f'Pesan maksimal {settings.max_message_length} karakter.',
             )
-        session = store.get(claims)
+        store: SessionStore = resources['store']
         client_message_id = str(body.clientMessageId)
-        replay = session.completed_turns.get(client_message_id)
+        replay = await store.replay(claims, client_message_id)
         if replay is not None:
             # Retry pesan yang sama: kirim ulang hasil tersimpan tanpa memanggil LLM.
             return _stream(_replay(replay))
-        if session.active_turn:
-            raise ApiError(409, 'TURN_IN_PROGRESS', 'Tunggu balasan sebelumnya selesai.')
+        try:
+            session = await store.load(claims, settings.history_turns)
+        except ChatAuthError as error:
+            raise auth_error(error) from error
         client_ip = request.client.host if request.client else 'unknown'
         if session.message_count >= settings.max_messages_per_session or not limiter.allow(
             client_ip
@@ -161,15 +190,15 @@ def create_app(
         try:
             context = await resources['context'].get_context(claims)
         except ChatAuthError as error:
-            status = 403 if error.code == 'CHATBOT_DISABLED' else 401
-            raise ApiError(status, error.code, error.message) from error
+            raise auth_error(error) from error
         except UpstreamError as error:
             raise ApiError(
                 503, 'UPSTREAM_UNAVAILABLE', 'Asisten sedang tidak tersedia. Pesan lewat menu, ya.'
             ) from error
+        # Atomik di penyimpanan: satu giliran berjalan per sesi, juga lintas container.
+        if not await store.begin_turn(claims, client_message_id, message):
+            raise ApiError(409, 'TURN_IN_PROGRESS', 'Tunggu balasan sebelumnya selesai.')
 
-        session.active_turn = True
-        session.message_count += 1
         metrics = TurnMetrics()
         source = run_turn(
             resources['llm'],
@@ -185,17 +214,35 @@ def create_app(
 
         async def events() -> AsyncIterator[dict]:
             recorded: list[dict] = []
-            finished = False
             try:
                 async for item in source:
                     recorded.append(item)
-                    finished = item['event'] in {'selesai', 'galat'}
                     yield item
             finally:
-                session.active_turn = False
-                if finished and recorded[-1]['event'] == 'selesai':
-                    session.remember_turn(client_message_id, recorded)
-                _log_turn(claims, metrics, 'completed' if finished else 'aborted')
+                last = recorded[-1]['event'] if recorded else ''
+                status = {'selesai': 'completed', 'galat': 'failed'}.get(last, 'aborted')
+                cost = (
+                    metrics.input_tokens * settings.llm_price_input_per_mtok
+                    + metrics.output_tokens * settings.llm_price_output_per_mtok
+                ) / 1_000_000
+                record = TurnRecord(
+                    client_message_id,
+                    status,
+                    recorded,
+                    session,
+                    tools=metrics.tools,
+                    input_tokens=metrics.input_tokens,
+                    output_tokens=metrics.output_tokens,
+                    cost_estimate=cost,
+                    latency_ms=round(metrics.total_ms),
+                )
+                # Klien yang memutus koneksi membatalkan task; status tetap harus tersimpan.
+                with anyio.CancelScope(shield=True):
+                    try:
+                        await store.finish_turn(claims, record)
+                    except StoreError as error:
+                        logger.error(json.dumps({'msg': 'store_error', 'error': str(error)}))
+                _log_turn(claims, metrics, status, cost)
 
         return _stream(events())
 
@@ -232,15 +279,28 @@ async def _with_heartbeat(source: AsyncIterator[dict]) -> AsyncIterator[str]:
             yield f'event: {item["event"]}\ndata: {data}\n\n'
             pending = asyncio.ensure_future(anext(iterator))
     finally:
-        # Klien memutus koneksi: batalkan panggilan LLM yang sedang berjalan.
+        # Klien memutus koneksi: batalkan panggilan LLM yang sedang berjalan, lalu tutup
+        # sumber event (yang menyimpan status giliran) tanpa ikut dibatalkan.
         pending.cancel()
-        with suppress(asyncio.CancelledError, StopAsyncIteration):
-            await pending
-        if hasattr(iterator, 'aclose'):
-            await iterator.aclose()
+        with anyio.CancelScope(shield=True):
+            with suppress(asyncio.CancelledError, StopAsyncIteration):
+                await pending
+            if hasattr(iterator, 'aclose'):
+                await iterator.aclose()
 
 
-def _log_turn(claims: ChatClaims, metrics: TurnMetrics, status: str) -> None:
+async def _purge_forever(store: SessionStore, settings: Settings) -> None:
+    """Hapus riwayat lebih tua dari masa simpan (kontrak 5.5), sekali saat start lalu berkala."""
+    while True:
+        try:
+            removed = await store.purge(settings.retention_days)
+            logger.info(json.dumps({'msg': 'chat_purge', 'sessions_removed': removed}))
+        except StoreError as error:
+            logger.error(json.dumps({'msg': 'chat_purge_failed', 'error': str(error)}))
+        await asyncio.sleep(settings.purge_interval_hours * 3600)
+
+
+def _log_turn(claims: ChatClaims, metrics: TurnMetrics, status: str, cost: float) -> None:
     # Tanpa isi pesan: hanya angka untuk pemantauan biaya, latensi, dan galat (PRD bagian 9).
     logger.info(
         json.dumps(
@@ -252,9 +312,11 @@ def _log_turn(claims: ChatClaims, metrics: TurnMetrics, status: str) -> None:
                 'llm_calls': metrics.llm_calls,
                 'input_tokens': metrics.input_tokens,
                 'output_tokens': metrics.output_tokens,
+                'cost_usd': round(cost, 6),
                 'tools': metrics.tools,
                 'first_text_ms': round(metrics.first_text_ms or 0),
                 'total_ms': round(metrics.total_ms),
+                'leaked_tool_text': metrics.leaked_tool_text,
                 'error': metrics.error,
             }
         )

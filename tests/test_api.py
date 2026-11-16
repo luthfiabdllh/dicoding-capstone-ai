@@ -108,7 +108,7 @@ def test_rejects_long_messages_and_bad_bodies():
 
 def test_replays_a_retried_message_without_calling_the_model_again():
     client, llm, _ = make_client([Step(text='Siap.')])
-    token = mint_token(session_id='session-retry')
+    token = mint_token(session_id='5e550000-0000-4000-8000-000000000001')
     message_id = str(uuid.uuid4())
     with client:
         first = send(client, token, client_message_id=message_id)
@@ -120,9 +120,11 @@ def test_replays_a_retried_message_without_calling_the_model_again():
 
 def test_one_active_turn_per_session():
     client, _, _ = make_client()
-    token = mint_token(session_id='busy-session')
+    token = mint_token(session_id='5e550000-0000-4000-8000-000000000002')
     with client:
-        client.app.state.store.get(verify_chat_token(token, PUBLIC_KEY)).active_turn = True
+        claims = verify_chat_token(token, PUBLIC_KEY)
+        # Giliran lain (mis. dari container lain) sedang berjalan untuk sesi ini.
+        client.portal.call(client.app.state.store.begin_turn, claims, str(uuid.uuid4()), 'halo')
         response = send(client, token)
 
     assert response.status_code == 409
@@ -131,7 +133,7 @@ def test_one_active_turn_per_session():
 
 def test_limits_messages_per_session():
     client, _, _ = make_client(max_messages_per_session=2)
-    token = mint_token(session_id='chatty')
+    token = mint_token(session_id='5e550000-0000-4000-8000-000000000003')
     with client:
         statuses = [send(client, token).status_code for _ in range(3)]
 
@@ -162,8 +164,11 @@ def test_global_switch_disables_the_chatbot():
 
 def test_history_is_scoped_to_the_token_session():
     client, _, _ = make_client([Step(text='Halo!')])
-    mine = mint_token(session_id='mine')
-    other_tenant = mint_token(session_id='mine', tenant_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+    mine = mint_token(session_id='5e550000-0000-4000-8000-000000000004')
+    other_tenant = mint_token(
+        session_id='5e550000-0000-4000-8000-000000000004',
+        tenant_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    )
     with client:
         send(client, mine, message='halo')
         own = client.get('/v1/chat/history', headers={'Authorization': f'Bearer {mine}'})

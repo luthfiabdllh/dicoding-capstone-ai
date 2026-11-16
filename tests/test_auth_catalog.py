@@ -5,9 +5,15 @@ from tests.conftest import OTHER_PRIVATE_KEY, PUBLIC_KEY, TABLE_ID, TENANT_ID, m
 
 
 def test_accepts_a_valid_es256_token():
-    claims = verify_chat_token(mint_token(session_id='s-1'), PUBLIC_KEY)
+    session_id = '5e550000-0000-4000-8000-000000000005'
 
-    assert (claims.session_id, claims.tenant_id, claims.table_id) == ('s-1', TENANT_ID, TABLE_ID)
+    claims = verify_chat_token(mint_token(session_id=session_id), PUBLIC_KEY)
+
+    assert (claims.session_id, claims.tenant_id, claims.table_id) == (
+        session_id,
+        TENANT_ID,
+        TABLE_ID,
+    )
 
 
 @pytest.mark.parametrize(
@@ -24,6 +30,7 @@ def test_accepts_a_valid_es256_token():
         (mint_token(aud='other-audience'), 'TOKEN_INVALID'),
         (mint_token(iss='someone-else'), 'TOKEN_INVALID'),
         (mint_token(tid=''), 'TOKEN_INVALID'),
+        (mint_token(session_id='bukan-uuid'), 'TOKEN_INVALID'),
         ('not-a-jwt', 'TOKEN_INVALID'),
     ],
 )

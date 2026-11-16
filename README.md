@@ -26,7 +26,10 @@ Frontend <--(teks, tombol_cepat, kartu_menu, keranjang_berubah, selesai/galat)--
 | `app/prompts.py` | Instruksi sistem (bagian statis di depan untuk prompt caching) |
 | `app/llm/` | Lapisan tipis pembungkus LLM; `fake` untuk uji dan pengembangan frontend |
 | `app/nest_client.py` | Klien konteks Nest dengan timeout dan satu kali percobaan ulang |
-| `app/store.py` | Sesi percakapan (sementara di memori, lihat Batasan) |
+| `app/store.py` | Antarmuka penyimpanan sesi + implementasi memori (tes, evaluasi, lokal) |
+| `app/db.py` | Penyimpanan Postgres skema `chatbot`: riwayat, idempotensi, satu giliran per sesi, masa simpan |
+| `app/text_filter.py` | Menyaring pemanggilan tool yang ditulis model sebagai teks sebelum sampai ke pelanggan |
+| `migrations/` | Migrasi Alembic skema `chatbot` |
 | `evals/` | Set evaluasi, validator, dan runner perbandingan model |
 
 ## Menjalankan
@@ -38,6 +41,19 @@ uv sync
 cp .env.example .env        # isi NEST_URL, CHATBOT_SERVICE_TOKEN, CHAT_SESSION_PUBLIC_KEY
 uv run uvicorn app.main:app --reload --port 8000
 ```
+
+### Database
+
+Layanan memakai role Postgres sendiri yang hanya berhak atas skema `chatbot` (kontrak 5.5). Sekali oleh admin database, lalu migrasi:
+
+```bash
+psql "$ADMIN_DATABASE_URL" -v password="'<kata-sandi-kuat>'" -f deploy/postgres-role.sql
+DATABASE_URL=postgresql://tumbass_chatbot:<kata-sandi>@host:5432/<db> uv run alembic upgrade head
+```
+
+Tanpa `DATABASE_URL`, riwayat disimpan di memori proses (hanya untuk lokal). Riwayat lebih tua dari `RETENTION_DAYS` (30) dihapus otomatis saat start dan tiap `PURGE_INTERVAL_HOURS` (24).
+
+Tes Postgres dijalankan bila `TEST_DATABASE_URL` diisi (role dan migrasi sudah dijalankan); tanpa itu tes tersebut dilewati.
 
 `LLM_PROVIDER=fake` menjalankan chatbot tanpa API key (selalu membalas teks tiruan) untuk mengembangkan widget frontend.
 
@@ -66,6 +82,6 @@ Laporan ditulis ke `evals/results/` (JSON lengkap + ringkasan Markdown): persent
 
 ## Batasan saat ini
 
-- **Sesi disimpan di memori proses.** Riwayat hilang saat restart dan tidak dibagi antar-container. Target kontrak bagian 5.5 adalah skema Postgres `chatbot` dengan masa simpan 30 hari; antarmuka `InMemorySessionStore` disiapkan untuk diganti.
-- **Batas laju per IP juga di memori.** Di belakang reverse proxy, jalankan uvicorn dengan `--forwarded-allow-ips` yang sesuai agar IP klien terbaca benar.
-- Kompatibilitas `stream_options.include_usage` dan tool calling pada endpoint OpenAI-compatible Gemini/Groq belum diuji dengan API key sungguhan.
+- **Batas laju per IP di memori proses.** Batas per sesi dan "satu giliran berjalan" sudah di Postgres (berlaku lintas container), tetapi batas per IP per menit dihitung per container. Di belakang reverse proxy, jalankan uvicorn dengan `--forwarded-allow-ips` yang sesuai agar IP klien terbaca benar.
+- **Gemini belum teruji** karena kredit prabayar akun habis (HTTP 402). Groq sudah teruji: tool calling dan `stream_options.include_usage` berjalan; tier gratisnya dibatasi 8K token/menit dan 200K token/hari per model, tidak cukup untuk produksi.
+- Model kecil kadang menulis pemanggilan tool sebagai teks. `app/text_filter.py` membuangnya sebelum sampai ke pelanggan dan mencatat jumlahnya (`leaked_tool_text` di log), tetapi aksi yang dimaksud (tombol cepat, kartu) tidak terjadi; pantau angka ini saat memilih model.

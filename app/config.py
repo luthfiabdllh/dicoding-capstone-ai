@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     chat_session_public_key: str = ''
     nest_timeout_seconds: float = 5.0
 
+    # Penyimpanan (kontrak 5.5). Kosong = di memori, hanya untuk lokal dan tes.
+    database_url: str = ''
+    retention_days: int = Field(default=30, ge=1)
+    purge_interval_hours: float = Field(default=24.0, gt=0)
+
     # LLM: semua penyedia dipanggil lewat endpoint OpenAI-compatible.
     llm_provider: str = 'groq'
     llm_model: str = ''
@@ -24,6 +29,9 @@ class Settings(BaseSettings):
     groq_api_key: str = ''
     llm_timeout_seconds: float = 30.0
     max_output_tokens: int = 600
+    # Harga USD per 1 juta token untuk kolom cost_estimate; cek halaman harga penyedia.
+    llm_price_input_per_mtok: float = 0.0
+    llm_price_output_per_mtok: float = 0.0
 
     # Batas penggunaan (kontrak-chatbot.md 5.4)
     max_messages_per_session: int = 40

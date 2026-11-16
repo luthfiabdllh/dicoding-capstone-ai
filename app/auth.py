@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
 import jwt
@@ -45,6 +46,17 @@ def verify_chat_token(token: str, public_key: str) -> ChatClaims:
     except jwt.PyJWTError as error:
         raise ChatAuthError('TOKEN_INVALID', 'Sesi chat tidak valid.') from error
     session_id, tenant_id, table_id = payload.get('sub'), payload.get('tid'), payload.get('tbl')
-    if not all(isinstance(value, str) and value for value in (session_id, tenant_id, table_id)):
+    if not all(_is_uuid(value) for value in (session_id, tenant_id, table_id)):
         raise ChatAuthError('TOKEN_INVALID', 'Sesi chat tidak valid.')
     return ChatClaims(session_id=session_id, tenant_id=tenant_id, table_id=table_id, token=token)
+
+
+def _is_uuid(value: object) -> bool:
+    # Nest selalu menerbitkan UUID; kolom penyimpanan juga bertipe UUID.
+    if not isinstance(value, str):
+        return False
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True

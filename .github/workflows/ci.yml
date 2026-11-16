@@ -6,6 +6,21 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tumbass_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://tumbass_chatbot:test-pass@localhost:5432/tumbass_test
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -23,6 +38,14 @@ jobs:
 
       - name: Validate evaluation scenarios
         run: uv run python evals/check_scenarios.py
+
+      - name: Prepare chatbot role and schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d tumbass_test -v ON_ERROR_STOP=1 \
+            -v password="'test-pass'" -f deploy/postgres-role.sql
+          DATABASE_URL="$TEST_DATABASE_URL" uv run alembic upgrade head
 
       - name: Run tests
         run: uv run pytest

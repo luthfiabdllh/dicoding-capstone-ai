@@ -12,7 +12,8 @@ from app.catalog import Catalog
 from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, Usage
 from app.prompts import system_prompt, turn_context
 from app.store import SessionState
-from app.tools import TurnState, execute_tool, tool_definitions
+from app.text_filter import ToolTextFilter
+from app.tools import TOOLS, TurnState, execute_tool, tool_definitions
 
 FALLBACK_TEXT = 'Maaf, aku belum bisa memproses itu. Coba ulangi dengan kalimat lain, ya.'
 
@@ -24,6 +25,8 @@ class TurnMetrics:
     output_tokens: int = 0
     tools: list[str] = field(default_factory=list)
     first_text_ms: float | None = None
+    # Jumlah pemanggilan tool yang ditulis model sebagai teks lalu dibuang.
+    leaked_tool_text: int = 0
     total_ms: float = 0.0
     error: str | None = None
 
@@ -66,22 +69,24 @@ async def run_turn(
             # Langkah terakhir tanpa tool memaksa model menutup dengan teks.
             step_tools = tools if step < max_steps else []
             step_text: list[str] = []
+            text_filter = ToolTextFilter(list(TOOLS))
             calls = None
             metrics.llm_calls += 1
             async for item in llm.stream(messages, step_tools, max_output_tokens):
                 if isinstance(item, TextDelta):
-                    if metrics.first_text_ms is None:
-                        metrics.first_text_ms = (time.perf_counter() - started) * 1000
-                    if not step_text and reply_parts:
-                        yield event('teks', {'delta': ' '})
-                    step_text.append(item.text)
-                    yield event('teks', {'delta': item.text})
+                    for delta in _emit(text_filter.feed(item.text), step_text, reply_parts):
+                        if metrics.first_text_ms is None:
+                            metrics.first_text_ms = (time.perf_counter() - started) * 1000
+                        yield delta
                 elif isinstance(item, ToolCalls):
                     calls = item.calls
                 elif isinstance(item, Usage):
                     metrics.input_tokens += item.input_tokens
                     metrics.output_tokens += item.output_tokens
-            if step_text:
+            for delta in _emit(text_filter.flush(), step_text, reply_parts):
+                yield delta
+            metrics.leaked_tool_text += text_filter.removed
+            if ''.join(step_text).strip():
                 reply_parts.append(''.join(step_text).strip())
             assistant: dict = {'role': 'assistant', 'content': ''.join(step_text) or None}
             if calls:
@@ -129,3 +134,15 @@ async def run_turn(
     session.remember(message, ' '.join(reply_parts), state.cards)
     metrics.total_ms = (time.perf_counter() - started) * 1000
     yield event('selesai', {'messageId': str(uuid.uuid4())})
+
+
+def _emit(text: str, step_text: list[str], reply_parts: list[str]) -> list[dict]:
+    """Event teks untuk potongan yang lolos penyaring; spasi pemisah antarlangkah."""
+    if not text:
+        return []
+    events = []
+    if not step_text and reply_parts:
+        events.append(event('teks', {'delta': ' '}))
+    step_text.append(text)
+    events.append(event('teks', {'delta': text}))
+    return events

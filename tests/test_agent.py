@@ -146,3 +146,16 @@ async def test_llm_failure_discards_cart_changes(catalog):
     assert names(events) == ['galat']
     assert events[0]['data']['kode'] == 'UPSTREAM_UNAVAILABLE'
     assert metrics.error and session.history == []
+
+
+async def test_tool_calls_written_as_text_never_reach_the_customer(catalog):
+    leaked = 'Mau yang mana? <tombol_cepat pilihan=["Spesial","Seafood"]>'
+    llm = FakeLLM([Step(text=leaked)])
+    session = new_session()
+
+    events, metrics = await collect(llm, catalog, session, [], 'nasi goreng 1')
+
+    sent = ''.join(e['data']['delta'] for e in events if e['event'] == 'teks')
+    assert 'tombol_cepat' not in sent and sent.strip() == 'Mau yang mana?'
+    assert 'tombol_cepat' not in session.history[-1]['content']
+    assert metrics.leaked_tool_text == 1

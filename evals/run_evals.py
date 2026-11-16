@@ -152,6 +152,7 @@ def summarize(results: list[ScenarioResult], args, model: str, elapsed: float) -
                         'event': [e for e in turn.events if e['event'] != 'teks'],
                         'teks_pertama_ms': turn.metrics.first_text_ms,
                         'tools': turn.metrics.tools,
+                        'galat': turn.metrics.error,
                     }
                     for turn in result.turns
                 ],

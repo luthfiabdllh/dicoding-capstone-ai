@@ -19,7 +19,7 @@ PROVIDERS = {
     },
     'deepseek': {
         'base_url': 'https://api.deepseek.com',
-        'default_model': 'deepseek-chat',
+        'default_model': 'deepseek-flash',
     },
 }
 

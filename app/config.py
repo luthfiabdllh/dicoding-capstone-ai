@@ -26,10 +26,11 @@ class Settings(BaseSettings):
     purge_interval_hours: float = Field(default=24.0, gt=0)
 
     # LLM: semua penyedia dipanggil lewat endpoint OpenAI-compatible.
-    llm_provider: str = 'groq'
+    llm_provider: str = 'deepseek'
     llm_model: str = ''
     gemini_api_key: str = ''
     groq_api_key: str = ''
+    deepseek_api_key: str = ''
     llm_timeout_seconds: float = 30.0
     # Coba ulang SDK (menunggu retry-after) untuk 429/5xx; naikkan hanya di tier dengan kuota kecil.
     llm_max_retries: int = Field(default=1, ge=0, le=10)
@@ -44,6 +45,13 @@ class Settings(BaseSettings):
     max_message_length: int = 500
     max_tool_steps: int = 6
     history_turns: int = 10
+
+    def api_key_for(self, provider: str) -> str:
+        return {
+            'gemini': self.gemini_api_key,
+            'groq': self.groq_api_key,
+            'deepseek': self.deepseek_api_key,
+        }.get(provider, '')
 
     @field_validator('chat_session_public_key')
     @classmethod

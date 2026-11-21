@@ -17,6 +17,10 @@ PROVIDERS = {
         'base_url': 'https://api.groq.com/openai/v1',
         'default_model': 'openai/gpt-oss-120b',
     },
+    'deepseek': {
+        'base_url': 'https://api.deepseek.com',
+        'default_model': 'deepseek-chat',
+    },
 }
 
 

@@ -2,6 +2,7 @@ import json
 
 from app.cart import WorkingCart
 from app.catalog import Catalog
+from app.prompts import system_prompt
 from app.store import SessionState
 from app.tools import TurnState, execute_tool, tool_definitions
 from tests.conftest import line, load_context, menu
@@ -117,3 +118,21 @@ def test_detail_includes_option_ids_and_exact_prices(catalog):
         'Paha': 0,
         'Dada': 3000,
     }
+
+
+def test_search_reports_truncated_results(catalog):
+    state = make_state(catalog)
+
+    everything = call(state, 'cari_menu')
+    one_category = call(state, 'cari_menu', kategori=catalog.context.categories[0].name)
+
+    assert len(everything['hasil']) == 10 and everything['total'] == len(catalog.items)
+    assert 'total' not in one_category
+
+
+def test_system_prompt_lists_categories_but_not_the_menu(catalog):
+    prompt = system_prompt(catalog)
+
+    assert all(category.name in prompt for category in catalog.context.categories)
+    assert not any(menu_id in prompt for menu_id in catalog.items)
+    assert catalog.context.tenant.knowledge.strip() in prompt

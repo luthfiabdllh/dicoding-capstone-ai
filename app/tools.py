@@ -84,8 +84,13 @@ def _summary(catalog: Catalog, menu_id: str) -> dict:
 
 
 def cari_menu(state: TurnState, args: SearchArgs) -> dict:
-    results = state.catalog.search(args.kata_kunci, args.kategori)[:MAX_SEARCH_RESULTS]
-    return {'hasil': [_summary(state.catalog, item.id) for item in results]}
+    results = state.catalog.search(args.kata_kunci, args.kategori)
+    found = {'hasil': [_summary(state.catalog, item.id) for item in results[:MAX_SEARCH_RESULTS]]}
+    if len(results) > MAX_SEARCH_RESULTS:
+        # Model tidak lagi melihat katalog utuh; beri tahu bahwa daftarnya terpotong.
+        found['total'] = len(results)
+        found['catatan'] = 'Hasil dipotong. Persempit dengan kata kunci atau kategori.'
+    return found
 
 
 def detail_menu(state: TurnState, args: MenuArgs) -> dict:
@@ -211,7 +216,8 @@ TOOLS: dict[str, tuple[type[BaseModel], ToolFunction, str]] = {
     'cari_menu': (
         SearchArgs,
         cari_menu,
-        'Cari menu berdasarkan kata kunci (toleran salah ketik) atau kategori.',
+        'Cari menu berdasarkan kata kunci (toleran salah ketik dan singkatan) atau kategori. '
+        'Satu-satunya cara mendapat menu_id.',
     ),
     'detail_menu': (
         MenuArgs,

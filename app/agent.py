@@ -13,7 +13,15 @@ from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, Usage
 from app.prompts import system_prompt, turn_context
 from app.store import SessionState
 from app.text_filter import ToolTextFilter
-from app.tools import TOOLS, TurnState, execute_tool, tool_definitions
+from app.tools import (
+    MAX_QUICK_REPLIES,
+    TOOLS,
+    QuickReplyArgs,
+    TurnState,
+    execute_tool,
+    tombol_cepat,
+    tool_definitions,
+)
 
 FALLBACK_TEXT = 'Maaf, aku belum bisa memproses itu. Coba ulangi dengan kalimat lain, ya.'
 
@@ -63,6 +71,7 @@ async def run_turn(
     ]
     tools = tool_definitions()
     reply_parts: list[str] = []
+    written_quick_replies: list[str] = []
 
     try:
         for step in range(max_steps + 1):
@@ -86,6 +95,7 @@ async def run_turn(
             for delta in _emit(text_filter.flush(), step_text, reply_parts):
                 yield delta
             metrics.leaked_tool_text += text_filter.removed
+            written_quick_replies = text_filter.quick_reply_labels or written_quick_replies
             if ''.join(step_text).strip():
                 reply_parts.append(''.join(step_text).strip())
             assistant: dict = {'role': 'assistant', 'content': ''.join(step_text) or None}
@@ -129,6 +139,9 @@ async def run_turn(
             'keranjang_berubah',
             {'operasi': [op.model_dump(exclude_none=True) for op in state.cart.operations]},
         )
+    if not state.quick_replies and written_quick_replies:
+        # Model menulis tombol sebagai teks alih-alih memanggil tool; tetap tampilkan tombolnya.
+        tombol_cepat(state, QuickReplyArgs(pilihan=written_quick_replies[:MAX_QUICK_REPLIES]))
     if state.quick_replies:
         yield event('tombol_cepat', {'pilihan': state.quick_replies})
     session.remember(message, ' '.join(reply_parts), state.cards)

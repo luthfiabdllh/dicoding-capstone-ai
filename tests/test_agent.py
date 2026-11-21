@@ -159,3 +159,30 @@ async def test_tool_calls_written_as_text_never_reach_the_customer(catalog):
     assert 'tombol_cepat' not in sent and sent.strip() == 'Mau yang mana?'
     assert 'tombol_cepat' not in session.history[-1]['content']
     assert metrics.leaked_tool_text == 1
+
+
+async def test_quick_replies_written_as_text_become_buttons(catalog):
+    written = 'Sudah masuk keranjang.\n\nTombol cepat: Lihat makanan | Lihat minuman | Selesai'
+    llm = FakeLLM([Step(text=written)])
+
+    events, metrics = await collect(llm, catalog, new_session(), [], 'itu aja')
+
+    sent = ''.join(e['data']['delta'] for e in events if e['event'] == 'teks')
+    assert 'Tombol cepat' not in sent
+    buttons = next(e['data']['pilihan'] for e in events if e['event'] == 'tombol_cepat')
+    assert [b['label'] for b in buttons] == ['Lihat makanan', 'Lihat minuman', 'Selesai']
+    assert metrics.leaked_tool_text == 1
+
+
+async def test_quick_reply_tool_wins_over_written_buttons(catalog):
+    llm = FakeLLM(
+        [
+            Step(tool_calls=[('tombol_cepat', {'pilihan': ['Ya', 'Tidak']})]),
+            Step(text='Lanjut?\nTombol cepat: Ya | Tidak | Mungkin'),
+        ]
+    )
+
+    events, _ = await collect(llm, catalog, new_session(), [], 'halo')
+
+    buttons = [e['data']['pilihan'] for e in events if e['event'] == 'tombol_cepat']
+    assert len(buttons) == 1 and [b['label'] for b in buttons[0]] == ['Ya', 'Tidak']

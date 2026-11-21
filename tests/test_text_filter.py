@@ -36,6 +36,18 @@ CASES = [
         0,
     ),
     ('Catatan: tidak pedas ya.', 'Catatan: tidak pedas ya.', 0),
+    (
+        'Halo! Kami buka jam 10.00.\n\nTombol cepat: Rekomendasi hari ini | Lihat makanan',
+        'Halo! Kami buka jam 10.00.\n\n',
+        1,
+    ),
+    (
+        'Mau yang mana?\nPilihan cepat: Sedang, Pedas\nAtau ada lagi?',
+        'Mau yang mana?\n\nAtau ada lagi?',
+        1,
+    ),
+    ('Tombol "Pesan" ada di bawah.', 'Tombol "Pesan" ada di bawah.', 0),
+    ('Pilihan level pedasnya apa?', 'Pilihan level pedasnya apa?', 0),
 ]
 
 
@@ -52,3 +64,14 @@ def test_safe_text_is_released_without_waiting_for_the_end():
     assert text_filter.feed('Sebentar ') == 'Sebentar '
     assert text_filter.feed('ya, aku cek') == 'ya, aku '
     assert text_filter.feed(' dulu.') == 'cek dulu.'
+
+
+@pytest.mark.parametrize('size', [1, 4, 1000])
+def test_quick_reply_lines_keep_their_labels(size):
+    text_filter = ToolTextFilter(list(TOOLS))
+    text = 'Sudah masuk.\nTombol cepat: Lihat makanan | "Lihat minuman" | Selesai'
+    for i in range(0, len(text), size):
+        text_filter.feed(text[i : i + size])
+    text_filter.flush()
+
+    assert text_filter.quick_reply_labels == ['Lihat makanan', 'Lihat minuman', 'Selesai']

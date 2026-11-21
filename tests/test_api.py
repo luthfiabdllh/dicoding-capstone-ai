@@ -1,4 +1,5 @@
 import json
+import logging
 import uuid
 
 import pytest
@@ -203,3 +204,34 @@ def test_cors_allows_tenant_hostnames_from_the_regex():
         'http://banyubening.tumbass.localhost:5173'
     )
     assert preflight('http://evil.example.com').status_code == 400
+
+
+def test_turn_log_records_quick_reply_usage_without_message_text():
+    records: list[dict] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record):
+            if record.getMessage().startswith('{'):
+                records.append(json.loads(record.getMessage()))
+
+    handler = Capture()
+    logging.getLogger('chatbot').addHandler(handler)
+    try:
+        client, _, _ = make_client([Step(text='Siap.'), Step(text='Siap.')])
+        with client:
+            send(client, mint_token(), message='rahasia pelanggan')
+            client.post(
+                '/v1/chat/messages',
+                headers={'Authorization': f'Bearer {mint_token()}'},
+                json={
+                    'message': 'Pedas',
+                    'quickReplyId': 'q1',
+                    'clientMessageId': str(uuid.uuid4()),
+                },
+            )
+    finally:
+        logging.getLogger('chatbot').removeHandler(handler)
+
+    turns = [record for record in records if record['msg'] == 'chat_turn']
+    assert [turn['quick_reply'] for turn in turns] == [False, True]
+    assert 'rahasia' not in json.dumps(turns)

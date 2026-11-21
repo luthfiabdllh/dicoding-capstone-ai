@@ -20,6 +20,10 @@ _TRAILING_WORD = re.compile(r'(?<![A-Za-z])[A-Za-z]{1,15}(:\s*)?$')
 _ATTRIBUTE = re.compile(r'\w+\s*=')
 _PARTIAL_WORD = re.compile(r'\w+\s*$')
 _MAX_HOLD = 400
+# Baris tombol yang ditulis sebagai teks, mis. "Tombol cepat: Ya | Tidak".
+_QUICK_LINE = re.compile(r'(?:tombol|pilihan)[ \t]+cepat[ \t]*:[^\n]*', re.IGNORECASE)
+_QUICK_PREFIXES = ('tombol cepat:', 'pilihan cepat:')
+_QUICK_SEPARATORS = re.compile(r'\s*[|;•/]\s*|,\s+')
 
 
 class ToolTextFilter:
@@ -27,6 +31,8 @@ class ToolTextFilter:
         self.names = sorted(tool_names, key=len, reverse=True)
         self.buffer = ''
         self.removed = 0
+        # Label dari baris "Tombol cepat: ..." yang dibuang, untuk dipakai sebagai tombol.
+        self.quick_reply_labels: list[str] = []
         # Setelah membuang pemanggilan, buang juga `;` dan spasi yang menempel.
         self.trim_next = False
 
@@ -41,7 +47,18 @@ class ToolTextFilter:
         out: list[str] = []
         while True:
             self._trim_leading()
+            quick = _QUICK_LINE.search(self.buffer)
             found = self._find_name(self.buffer)
+            if quick and (found is None or quick.start() <= found[0]):
+                out.append(self.buffer[: quick.start()])
+                if quick.end() == len(self.buffer) and not final:
+                    # Baris belum selesai; label lengkap baru diketahui setelah baris berakhir.
+                    self.buffer = self.buffer[quick.start() :]
+                    return ''.join(out)
+                self.quick_reply_labels = _quick_labels(quick.group())
+                self.buffer = self.buffer[quick.end() :]
+                self.removed += 1
+                continue
             if found is None:
                 break
             index, name = found
@@ -138,4 +155,15 @@ class ToolTextFilter:
         word = _TRAILING_WORD.search(text[:hold])
         if word:
             hold = word.start()
+        # Awal baris yang bisa menjadi "Tombol cepat:" ditahan sampai jelas.
+        line_start = text.rfind('\n', 0, hold) + 1
+        line = text[line_start:hold].lstrip(' \t').lower()
+        if line and any(prefix.startswith(line) for prefix in _QUICK_PREFIXES):
+            hold = line_start
         return hold
+
+
+def _quick_labels(line: str) -> list[str]:
+    labels = _QUICK_SEPARATORS.split(line.split(':', 1)[1])
+    cleaned = [label.strip(' \t"\'[]().*-') for label in labels]
+    return [label for label in cleaned if label]

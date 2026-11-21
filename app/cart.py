@@ -160,7 +160,7 @@ class WorkingCart:
             choices = {c.id: c.name for g in item.optionGroups for c in g.choices}
             described.append(
                 {
-                    'line_id': line.id,
+                    'line_id': self.catalog.short_line(line.id),
                     'menu': item.name,
                     'opsi': [choices.get(option, '?') for option in line.optionChoiceIds],
                     'catatan': line.note,

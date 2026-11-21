@@ -78,6 +78,31 @@ _SYNONYMS = {
 
 
 FULL_MATCH = 0.7
+MIN_SHORT_ID = 4
+
+
+class ShortIds:
+    """Id pendek untuk model: awalan hex UUID yang sama panjang untuk semua id.
+
+    UUID menghabiskan token di setiap panggilan model (daftar menu, hasil tool,
+    line_id keranjang). Awalan tetap sama walau urutan menu berubah; panjangnya
+    ditambah sampai tidak ada yang bentrok. Id yang tidak dikenal dikembalikan
+    apa adanya, jadi UUID penuh dari model tetap diterima.
+    """
+
+    def __init__(self, ids: list[str]):
+        compact = {value: value.replace('-', '').lower() for value in dict.fromkeys(ids)}
+        length = MIN_SHORT_ID
+        while len({key[:length] for key in compact.values()}) < len(compact):
+            length += 1
+        self.short_of = {value: key[:length] for value, key in compact.items()}
+        self.full_of = {short: value for value, short in self.short_of.items()}
+
+    def short(self, value: str) -> str:
+        return self.short_of.get(value, value)
+
+    def full(self, value: str) -> str:
+        return self.full_of.get(value.strip().lower(), value)
 
 
 def normalize(text: str) -> str:
@@ -96,6 +121,39 @@ class Catalog:
             for item in category.items:
                 self.items[item.id] = item
                 self.category_of[item.id] = category
+        self.ids = ShortIds(
+            [
+                *self.items,
+                *(
+                    choice.id
+                    for item in self.items.values()
+                    for group in item.optionGroups
+                    for choice in group.choices
+                ),
+            ]
+        )
+
+    def short(self, value: str) -> str:
+        return self.ids.short(value)
+
+    def full(self, value: str) -> str:
+        return self.ids.full(value)
+
+    def short_line(self, line_id: str) -> str:
+        """line_id keranjang (`menu|opsi,opsi|catatan`) dalam id pendek."""
+        return self._map_line(line_id, self.short)
+
+    def full_line(self, line_id: str) -> str:
+        return self._map_line(line_id, self.full)
+
+    @staticmethod
+    def _map_line(line_id: str, convert) -> str:
+        parts = line_id.split('|', 2)
+        if len(parts) != 3:
+            return line_id
+        menu_id, options, note = parts
+        mapped = ','.join(convert(option) for option in options.split(',') if option)
+        return '|'.join([convert(menu_id), mapped, note])
 
     def get(self, menu_id: str) -> MenuItem | None:
         return self.items.get(menu_id)

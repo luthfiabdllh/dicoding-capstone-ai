@@ -179,3 +179,27 @@ def test_history_is_scoped_to_the_token_session():
     assert [m['peran'] for m in own.json()['pesan']] == ['pengguna', 'asisten']
     # Session id sama tetapi tenant berbeda tidak boleh membaca riwayat yang sama.
     assert foreign.json()['pesan'] == []
+
+
+def test_cors_allows_tenant_hostnames_from_the_regex():
+    client, _, _ = make_client(
+        cors_origins=['http://www.tumbass.localhost:5173'],
+        cors_origin_regex=r'^http://[a-z0-9-]+\.tumbass\.localhost:5173$',
+    )
+
+    def preflight(origin):
+        return client.options(
+            '/v1/chat/messages',
+            headers={
+                'Origin': origin,
+                'Access-Control-Request-Method': 'POST',
+                'Access-Control-Request-Headers': 'authorization,content-type',
+            },
+        )
+
+    tenant = preflight('http://banyubening.tumbass.localhost:5173')
+    assert tenant.status_code == 200
+    assert tenant.headers['access-control-allow-origin'] == (
+        'http://banyubening.tumbass.localhost:5173'
+    )
+    assert preflight('http://evil.example.com').status_code == 400

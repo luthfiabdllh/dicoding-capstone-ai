@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     # Saklar global; saklar per tenant ada di Nest (`chatbot_enabled`).
     chatbot_enabled: bool = True
     cors_origins: list[str] = Field(default_factory=lambda: ['http://www.tumbass.localhost:5173'])
+    # Halaman menu QR berjalan di hostname tenant (qr_base_url), mis. banyubening.tumbass.my.id,
+    # jadi daftar tetap tidak cukup. Kosong = hanya cors_origins.
+    cors_origin_regex: str = ''
 
     # Nest
     nest_url: str = 'http://localhost:4050'

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 import httpx
+from pydantic import ValidationError
 
 from app.auth import ChatAuthError, ChatClaims
 from app.catalog import ChatContext
@@ -40,6 +41,10 @@ class NestContextProvider:
                 continue
             if response.status_code == 401:
                 code = _error_code(response)
+                if code == 'CHATBOT_SERVICE_UNAUTHORIZED':
+                    # Salah konfigurasi CHATBOT_SERVICE_TOKEN, bukan masalah sesi pelanggan:
+                    # jangan sampai frontend membuang sesi yang sebenarnya masih sah.
+                    raise UpstreamError('Nest menolak X-Service-Token')
                 if code == 'CHAT_SESSION_EXPIRED':
                     raise ChatAuthError('TOKEN_EXPIRED', 'Sesi chat sudah kedaluwarsa.')
                 raise ChatAuthError('TOKEN_INVALID', 'Sesi chat tidak berlaku lagi.')
@@ -50,7 +55,11 @@ class NestContextProvider:
                 continue
             if response.status_code != 200:
                 raise UpstreamError(f'Nest {response.status_code}')
-            return ChatContext.model_validate(response.json()['data'])
+            try:
+                return ChatContext.model_validate(response.json()['data'])
+            except (ValueError, KeyError, TypeError, ValidationError) as error:
+                # Bentuk konteks tidak sesuai kontrak; jangan bocor sebagai 500 polos.
+                raise UpstreamError('Konteks Nest tidak sesuai kontrak') from error
         raise UpstreamError('Nest tidak dapat dihubungi') from last_error
 
 

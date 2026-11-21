@@ -273,6 +273,10 @@ TOOLS: dict[str, tuple[type[BaseModel], ToolFunction, str]] = {
 }
 
 
+# Nama argumen semua tool, untuk mengenali argumen yang ditulis model sebagai teks JSON.
+TOOL_ARGUMENTS = sorted({field for model, _, _ in TOOLS.values() for field in model.model_fields})
+
+
 def tool_definitions() -> list[dict]:
     definitions = []
     for name, (model, _, description) in TOOLS.items():

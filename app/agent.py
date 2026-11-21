@@ -15,6 +15,7 @@ from app.store import SessionState
 from app.text_filter import ToolTextFilter
 from app.tools import (
     MAX_QUICK_REPLIES,
+    TOOL_ARGUMENTS,
     TOOL_STATUS,
     TOOLS,
     QuickReplyArgs,
@@ -88,7 +89,7 @@ async def run_turn(
             # Langkah terakhir tanpa tool memaksa model menutup dengan teks.
             step_tools = tools if step < max_steps else []
             step_text: list[str] = []
-            text_filter = ToolTextFilter(list(TOOLS))
+            text_filter = ToolTextFilter(list(TOOLS), TOOL_ARGUMENTS)
             calls = None
             metrics.llm_calls += 1
             async for item in llm.stream(messages, step_tools, max_output_tokens):

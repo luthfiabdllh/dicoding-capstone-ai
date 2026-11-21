@@ -211,3 +211,16 @@ async def test_status_is_sent_while_tools_run(catalog):
     # Label yang sama berturut-turut dikirim sekali; tool keluaran tidak punya status.
     assert statuses == ['Mencari menu…', 'Memperbarui keranjang…']
     assert names(events).index('status') < names(events).index('teks')
+
+
+async def test_raw_quick_reply_arguments_become_buttons(catalog):
+    written = 'Sudah ditambahkan.\n{"pilihan":["Lihat makanan","Selesai"]}'
+    llm = FakeLLM([Step(text=written)])
+
+    events, metrics = await collect(llm, catalog, new_session(), [], 'nasi goreng')
+
+    sent = ''.join(e['data']['delta'] for e in events if e['event'] == 'teks')
+    assert '{' not in sent and 'pilihan' not in sent
+    buttons = next(e['data']['pilihan'] for e in events if e['event'] == 'tombol_cepat')
+    assert [b['label'] for b in buttons] == ['Lihat makanan', 'Selesai']
+    assert metrics.leaked_tool_text == 1

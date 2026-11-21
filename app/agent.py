@@ -9,12 +9,13 @@ from dataclasses import dataclass, field
 
 from app.cart import CartLine, WorkingCart
 from app.catalog import Catalog
-from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, Usage
+from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, ToolStarted, Usage
 from app.prompts import system_prompt, turn_context
 from app.store import SessionState
 from app.text_filter import ToolTextFilter
 from app.tools import (
     MAX_QUICK_REPLIES,
+    TOOL_STATUS,
     TOOLS,
     QuickReplyArgs,
     TurnState,
@@ -72,6 +73,15 @@ async def run_turn(
     tools = tool_definitions()
     reply_parts: list[str] = []
     written_quick_replies: list[str] = []
+    shown_status: list[str] = []
+
+    def status(tool_name: str) -> list[dict]:
+        # Satu event per perubahan label; widget menampilkannya sampai teks datang.
+        label = TOOL_STATUS.get(tool_name)
+        if not label or (shown_status and shown_status[-1] == label):
+            return []
+        shown_status.append(label)
+        return [event('status', {'teks': label})]
 
     try:
         for step in range(max_steps + 1):
@@ -87,6 +97,9 @@ async def run_turn(
                         if metrics.first_text_ms is None:
                             metrics.first_text_ms = (time.perf_counter() - started) * 1000
                         yield delta
+                elif isinstance(item, ToolStarted):
+                    for update in status(item.name):
+                        yield update
                 elif isinstance(item, ToolCalls):
                     calls = item.calls
                 elif isinstance(item, Usage):
@@ -112,6 +125,9 @@ async def run_turn(
             if not calls:
                 break
             for call in calls:
+                # Penyedia yang tidak mengalirkan nama tool lebih awal tetap mendapat status.
+                for update in status(call.name):
+                    yield update
                 metrics.tools.append(call.name)
                 cards_before = len(state.cards)
                 result = execute_tool(state, call.name, call.arguments)

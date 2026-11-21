@@ -143,8 +143,9 @@ async def test_llm_failure_discards_cart_changes(catalog):
 
     events, metrics = await collect(llm, catalog, session, [], 'soto ayam')
 
-    assert names(events) == ['galat']
-    assert events[0]['data']['kode'] == 'UPSTREAM_UNAVAILABLE'
+    # Status tool boleh sudah terkirim; perubahan keranjang tidak.
+    assert names(events) == ['status', 'galat']
+    assert events[-1]['data']['kode'] == 'UPSTREAM_UNAVAILABLE'
     assert metrics.error and session.history == []
 
 
@@ -186,3 +187,27 @@ async def test_quick_reply_tool_wins_over_written_buttons(catalog):
 
     buttons = [e['data']['pilihan'] for e in events if e['event'] == 'tombol_cepat']
     assert len(buttons) == 1 and [b['label'] for b in buttons[0]] == ['Ya', 'Tidak']
+
+
+async def test_status_is_sent_while_tools_run(catalog):
+    soto = menu(catalog, 'Soto Ayam').id
+    llm = FakeLLM(
+        [
+            Step(tool_calls=[('cari_menu', {'kata_kunci': 'soto'})]),
+            Step(tool_calls=[('detail_menu', {'menu_id': soto})]),
+            Step(
+                tool_calls=[
+                    ('tambah_ke_keranjang', {'menu_id': soto, 'jumlah': 1}),
+                    ('tombol_cepat', {'pilihan': ['Lanjut']}),
+                ]
+            ),
+            Step(text='Soto ayam masuk keranjang.'),
+        ]
+    )
+
+    events, _ = await collect(llm, catalog, new_session(), [], 'soto ayam satu')
+
+    statuses = [e['data']['teks'] for e in events if e['event'] == 'status']
+    # Label yang sama berturut-turut dikirim sekali; tool keluaran tidak punya status.
+    assert statuses == ['Mencari menu…', 'Memperbarui keranjang…']
+    assert names(events).index('status') < names(events).index('teks')

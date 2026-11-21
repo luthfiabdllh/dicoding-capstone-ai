@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 import openai
 from openai import AsyncOpenAI
 
-from app.llm.base import LLMError, LLMEvent, TextDelta, ToolCall, ToolCalls, Usage
+from app.llm.base import LLMError, LLMEvent, TextDelta, ToolCall, ToolCalls, ToolStarted, Usage
 
 # Model bawaan hanya titik awal; periksa nama dan harga terbaru di halaman resmi saat uji.
 PROVIDERS = {
@@ -68,6 +68,8 @@ class OpenAICompatibleLLM:
                     if call.id:
                         entry['id'] = call.id
                     if call.function and call.function.name:
+                        if not entry['name']:
+                            yield ToolStarted(call.function.name)
                         entry['name'] += call.function.name
                     if call.function and call.function.arguments:
                         entry['arguments'] += call.function.arguments

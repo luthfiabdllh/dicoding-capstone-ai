@@ -1,8 +1,5 @@
-"""Instruksi sistem. Bagian statis (aturan, kategori, pengetahuan) diletakkan di depan
-agar bisa di-cache penyedia; keadaan giliran (keranjang) dikirim terpisah di akhir.
-
-Daftar menu tidak dimasukkan: instruksi dikirim ulang pada setiap panggilan model
-dalam satu giliran, jadi katalog diambil lewat cari_menu hanya saat dibutuhkan."""
+"""Instruksi sistem. Bagian statis (aturan, menu, pengetahuan) diletakkan di depan
+agar bisa di-cache penyedia; keadaan giliran (keranjang) dikirim terpisah di akhir."""
 
 from __future__ import annotations
 
@@ -19,11 +16,6 @@ Wewenang
 Memanggil tool
 - Tool hanya dijalankan lewat pemanggilan fungsi. Jangan pernah menulis nama tool, id, atau argumennya di teks balasan.
 - Tombol pilihan untuk pelanggan dibuat dengan memanggil tool tombol_cepat, bukan dengan menulis daftar pilihan di teks. Jangan pernah menulis "Tombol cepat:" atau label tombol di balasan.
-
-Menemukan menu
-- Daftar menu tidak ada di instruksi ini. Untuk setiap menu yang disebut pelanggan, panggil cari_menu dengan kata kunci dari pesannya (boleh beberapa panggilan sekaligus) untuk mendapat menu_id dan ketersediaannya. Jangan pernah menebak atau mengarang menu_id.
-- Pertanyaan daftar ("ada minuman apa") memakai cari_menu dengan kategori dari KATEGORI MENU.
-- Bila cari_menu tidak menemukan apa pun, katakan menunya tidak ada dan tawarkan mencari yang lain.
 
 Memesan
 - Sebelum menanyakan atau mengisi opsi, panggil detail_menu dan pakai nama pilihan persis seperti hasilnya. Jangan mengarang nama pilihan.
@@ -68,14 +60,24 @@ Gaya
 
 def system_prompt(catalog: Catalog) -> str:
     context = catalog.context
-    categories = '\n'.join(
-        f'- {category.name} ({len(category.items)} menu)' for category in context.categories
-    )
+    lines = []
+    for category in context.categories:
+        lines.append(f'## {category.name}')
+        for item in category.items:
+            required = [g.name for g in item.optionGroups if g.minSelections > 0]
+            optional = [g.name for g in item.optionGroups if g.minSelections == 0]
+            status = 'tersedia' if item.effectiveAvailable else 'HABIS'
+            details = [status]
+            if required:
+                details.append('opsi wajib: ' + ', '.join(required))
+            if optional:
+                details.append('opsi opsional: ' + ', '.join(optional))
+            lines.append(f'- {item.name} [{item.id}] ({"; ".join(details)})')
+    menu = '\n'.join(lines)
     rules = RULES.format(restaurant=context.tenant.name, table=context.table.name)
     knowledge = context.tenant.knowledge.strip() or 'Tidak ada informasi tambahan.'
     return (
-        f'{rules}\n\n<DATA>\nKATEGORI MENU (cari menunya dengan cari_menu)\n'
-        f'{categories or "Belum ada menu."}\n\n'
+        f'{rules}\n\n<DATA>\nMENU (pakai detail_menu untuk opsi_id dan harga)\n{menu}\n\n'
         f'INFORMASI RESTORAN\n{knowledge}\n</DATA>'
     )
 

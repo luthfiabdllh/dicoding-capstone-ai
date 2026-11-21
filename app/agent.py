@@ -26,6 +26,11 @@ from app.tools import (
 )
 
 FALLBACK_TEXT = 'Maaf, aku belum bisa memproses itu. Coba ulangi dengan kalimat lain, ya.'
+# Model kadang berhenti tanpa teks setelah membaca hasil tool; diminta menjawab sekali lagi.
+NUDGE = (
+    'Belum ada balasan untuk pelanggan. Balas sekarang berdasarkan hasil di atas, '
+    'termasuk menanyakan opsi wajib yang masih kurang.'
+)
 
 
 @dataclass
@@ -75,6 +80,7 @@ async def run_turn(
     reply_parts: list[str] = []
     written_quick_replies: list[str] = []
     shown_status: list[str] = []
+    nudged = False
 
     def status(tool_name: str) -> list[dict]:
         # Satu event per perubahan label; widget menampilkannya sampai teks datang.
@@ -124,6 +130,12 @@ async def run_turn(
                 ]
             messages.append(assistant)
             if not calls:
+                if not reply_parts and not nudged and step < max_steps:
+                    # Pesan asisten kosong tanpa tool_calls tidak dikirim ulang ke model.
+                    nudged = True
+                    messages.pop()
+                    messages.append({'role': 'user', 'content': NUDGE})
+                    continue
                 break
             for call in calls:
                 # Penyedia yang tidak mengalirkan nama tool lebih awal tetap mendapat status.

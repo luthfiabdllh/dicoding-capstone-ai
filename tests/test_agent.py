@@ -1,4 +1,4 @@
-from app.agent import TurnMetrics, run_turn
+from app.agent import FALLBACK_TEXT, TurnMetrics, run_turn
 from app.llm.base import LLMError
 from app.llm.fake import FakeLLM, Step
 from app.store import SessionState
@@ -224,3 +224,36 @@ async def test_raw_quick_reply_arguments_become_buttons(catalog):
     buttons = next(e['data']['pilihan'] for e in events if e['event'] == 'tombol_cepat')
     assert [b['label'] for b in buttons] == ['Lihat makanan', 'Selesai']
     assert metrics.leaked_tool_text == 1
+
+
+async def test_a_silent_step_after_tools_gets_one_more_chance(catalog):
+    soto = menu(catalog, 'Soto Ayam').id
+    llm = FakeLLM(
+        [
+            Step(tool_calls=[('detail_menu', {'menu_id': soto})]),
+            Step(text=''),
+            Step(text='Soto ayamnya mau berapa porsi?'),
+        ]
+    )
+
+    events, metrics = await collect(llm, catalog, new_session(), [], 'soto ayam')
+
+    sent = ''.join(e['data']['delta'] for e in events if e['event'] == 'teks')
+    assert sent.strip() == 'Soto ayamnya mau berapa porsi?'
+    assert metrics.llm_calls == 3
+    # Pesan asisten kosong dibuang; model menerima satu dorongan untuk menjawab.
+    last_call = llm.calls[-1]
+    assert last_call[-1]['role'] == 'user' and 'Belum ada balasan' in last_call[-1]['content']
+    assert not any(
+        m['role'] == 'assistant' and not m.get('content') and not m.get('tool_calls')
+        for m in last_call
+    )
+
+
+async def test_a_model_that_stays_silent_still_gets_the_fallback(catalog):
+    llm = FakeLLM([Step(text=''), Step(text='')])
+
+    events, metrics = await collect(llm, catalog, new_session(), [], 'halo')
+
+    sent = ''.join(e['data']['delta'] for e in events if e['event'] == 'teks')
+    assert sent == FALLBACK_TEXT and metrics.llm_calls == 2

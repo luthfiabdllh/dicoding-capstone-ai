@@ -173,3 +173,20 @@ async def test_postgres_stale_turns_purge_masking_and_failed_usage(engine):
         )
     assert await store.purge(30) == 1
     assert await store.history(me) == []
+
+
+@needs_postgres
+async def test_postgres_keeps_accepting_turns_after_statements_are_cached(engine):
+    # Regresi: ON CONFLICT dengan predikat ber-parameter gagal mulai eksekusi ke-6
+    # di satu koneksi, saat Postgres beralih ke generic plan.
+    from app.db import PostgresSessionStore
+
+    store = PostgresSessionStore(engine)
+    session_claims = claims()
+    for _ in range(8):
+        message_id = str(uuid.uuid4())
+        session = await store.load(session_claims, 10)
+        assert await store.begin_turn(session_claims, message_id, 'pesan')
+        await store.finish_turn(session_claims, completed(message_id, session, 'balasan'))
+
+    assert len(await store.history(session_claims)) == 16

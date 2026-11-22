@@ -74,7 +74,7 @@ class NoArgs(BaseModel):
 def _summary(catalog: Catalog, menu_id: str) -> dict:
     item = catalog.items[menu_id]
     return {
-        'menu_id': item.id,
+        'menu_id': catalog.short(item.id),
         'nama': item.name,
         'kategori': catalog.category_of[item.id].name,
         'tersedia': item.effectiveAvailable,
@@ -89,11 +89,12 @@ def cari_menu(state: TurnState, args: SearchArgs) -> dict:
 
 
 def detail_menu(state: TurnState, args: MenuArgs) -> dict:
-    item = state.catalog.get(args.menu_id)
+    catalog = state.catalog
+    item = catalog.get(catalog.full(args.menu_id))
     if not item:
         return {'galat': 'Menu tidak ditemukan di katalog restoran ini.'}
     return {
-        'menu_id': item.id,
+        'menu_id': catalog.short(item.id),
         'nama': item.name,
         'deskripsi': item.description,
         'harga': item.price,
@@ -105,7 +106,7 @@ def detail_menu(state: TurnState, args: MenuArgs) -> dict:
                 'min': group.minSelections,
                 'maks': group.maxSelections,
                 'pilihan': [
-                    {'opsi_id': c.id, 'nama': c.name, 'tambahan_harga': c.priceDelta}
+                    {'opsi_id': catalog.short(c.id), 'nama': c.name, 'tambahan_harga': c.priceDelta}
                     for c in group.choices
                 ],
             }
@@ -115,17 +116,33 @@ def detail_menu(state: TurnState, args: MenuArgs) -> dict:
 
 
 def tambah_ke_keranjang(state: TurnState, args: AddArgs) -> dict:
-    line = state.cart.add(args.menu_id, args.jumlah, args.opsi_ids, args.catatan)
-    return {'berhasil': True, 'line_id': line.id, 'jumlah_di_keranjang': line.quantity}
+    catalog = state.catalog
+    line = state.cart.add(
+        catalog.full(args.menu_id),
+        args.jumlah,
+        [catalog.full(option) for option in args.opsi_ids],
+        args.catatan,
+    )
+    return {
+        'berhasil': True,
+        'line_id': catalog.short_line(line.id),
+        'jumlah_di_keranjang': line.quantity,
+    }
 
 
 def ubah_item_keranjang(state: TurnState, args: UpdateArgs) -> dict:
-    line = state.cart.update(args.line_id, args.jumlah, args.opsi_ids, args.catatan)
-    return {'berhasil': True, 'line_id': line.id, 'jumlah_di_keranjang': line.quantity}
+    catalog = state.catalog
+    options = None if args.opsi_ids is None else [catalog.full(o) for o in args.opsi_ids]
+    line = state.cart.update(catalog.full_line(args.line_id), args.jumlah, options, args.catatan)
+    return {
+        'berhasil': True,
+        'line_id': catalog.short_line(line.id),
+        'jumlah_di_keranjang': line.quantity,
+    }
 
 
 def hapus_item_keranjang(state: TurnState, args: LineArgs) -> dict:
-    state.cart.remove(args.line_id)
+    state.cart.remove(state.catalog.full_line(args.line_id))
     return {'berhasil': True}
 
 
@@ -172,7 +189,7 @@ def rekomendasi_tambahan(state: TurnState, _: NoArgs) -> dict:
 
 
 def tampilkan_kartu_menu(state: TurnState, args: CardArgs) -> dict:
-    ids = list(dict.fromkeys(args.menu_ids))
+    ids = list(dict.fromkeys(state.catalog.full(menu_id) for menu_id in args.menu_ids))
     unknown = [menu_id for menu_id in ids if not state.catalog.get(menu_id)]
     if unknown:
         return {'galat': 'Ada id menu yang tidak ada di katalog. Pakai id dari hasil tool.'}

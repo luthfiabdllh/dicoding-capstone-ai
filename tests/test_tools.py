@@ -1,7 +1,8 @@
 import json
 
 from app.cart import WorkingCart
-from app.catalog import Catalog
+from app.catalog import Catalog, ShortIds
+from app.prompts import system_prompt
 from app.store import SessionState
 from app.tools import TurnState, execute_tool, tool_definitions
 from tests.conftest import line, load_context, menu
@@ -117,3 +118,42 @@ def test_detail_includes_option_ids_and_exact_prices(catalog):
         'Paha': 0,
         'Dada': 3000,
     }
+
+
+def test_short_ids_are_unique_prefixes_and_grow_on_collision():
+    ids = ShortIds(
+        [
+            'aaaa1111-0000-4000-8000-000000000001',
+            'aaaa2222-0000-4000-8000-000000000002',
+            'bbbb3333-0000-4000-8000-000000000003',
+        ]
+    )
+
+    assert set(ids.short_of.values()) == {'aaaa1', 'aaaa2', 'bbbb3'}
+    assert ids.full('AAAA1') == 'aaaa1111-0000-4000-8000-000000000001'
+    # UUID penuh dan id tak dikenal diteruskan apa adanya.
+    assert ids.full('aaaa1111-0000-4000-8000-000000000001').startswith('aaaa1111')
+    assert ids.full('zzzz') == 'zzzz'
+
+
+def test_the_model_works_with_short_ids_but_the_cart_keeps_uuids(catalog):
+    state = make_state(catalog)
+    soto = call(state, 'cari_menu', kata_kunci='soto ayam')['hasil'][0]['menu_id']
+    teh = menu(catalog, 'Teh Melati')
+    groups = call(state, 'detail_menu', menu_id=catalog.short(teh.id))['grup_opsi']
+    options = [group['pilihan'][0]['opsi_id'] for group in groups if group['wajib']]
+
+    assert len(soto) < 36 and all(len(option) < 36 for option in options)
+    added = call(state, 'tambah_ke_keranjang', menu_id=soto, jumlah=1)
+    call(state, 'tambah_ke_keranjang', menu_id=catalog.short(teh.id), jumlah=1, opsi_ids=options)
+    line_ids = [entry['line_id'] for entry in call(state, 'lihat_keranjang')['keranjang']]
+    assert added['line_id'] in line_ids
+    call(state, 'ubah_item_keranjang', line_id=added['line_id'], jumlah=3)
+    call(state, 'tampilkan_kartu_menu', judul='Pilihan', menu_ids=[soto])
+
+    operations = [op.model_dump(exclude_none=True) for op in state.cart.operations]
+    assert operations[0]['menuItemId'] == catalog.full(soto) in catalog.items
+    assert set(operations[1]['optionChoiceIds']) == {catalog.full(o) for o in options}
+    assert operations[2]['lineId'] == catalog.full_line(added['line_id'])
+    assert state.cards[0]['menuItemIds'] == [catalog.full(soto)]
+    assert not any(menu_id in system_prompt(catalog) for menu_id in catalog.items)

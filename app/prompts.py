@@ -73,7 +73,7 @@ def system_prompt(catalog: Catalog) -> str:
                 details.append('opsi wajib: ' + ', '.join(required))
             if optional:
                 details.append('opsi opsional: ' + ', '.join(optional))
-            lines.append(f'- {item.name} [{item.id}] ({"; ".join(details)})')
+            lines.append(f'- {item.name} [{catalog.short(item.id)}] ({"; ".join(details)})')
     menu = '\n'.join(lines)
     rules = RULES.format(restaurant=context.tenant.name, table=context.table.name)
     knowledge = context.tenant.knowledge.strip() or 'Tidak ada informasi tambahan.'

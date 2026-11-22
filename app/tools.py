@@ -207,6 +207,20 @@ def info_tenant(state: TurnState, _: NoArgs) -> dict:
 
 ToolFunction = Callable[[TurnState, Any], dict]
 
+# Status yang ditampilkan widget selama tool dan langkah model berikutnya berjalan.
+# Tool keluaran (tombol, kartu) selesai seketika, jadi tidak diberi status.
+TOOL_STATUS: dict[str, str] = {
+    'cari_menu': 'Mencari menu…',
+    'detail_menu': 'Mencari menu…',
+    'tambah_ke_keranjang': 'Memperbarui keranjang…',
+    'ubah_item_keranjang': 'Memperbarui keranjang…',
+    'hapus_item_keranjang': 'Memperbarui keranjang…',
+    'lihat_keranjang': 'Memeriksa keranjang…',
+    'rekomendasi_menu': 'Menyiapkan rekomendasi…',
+    'rekomendasi_tambahan': 'Menyiapkan rekomendasi…',
+    'info_tenant': 'Mencari info restoran…',
+}
+
 TOOLS: dict[str, tuple[type[BaseModel], ToolFunction, str]] = {
     'cari_menu': (
         SearchArgs,
@@ -257,6 +271,10 @@ TOOLS: dict[str, tuple[type[BaseModel], ToolFunction, str]] = {
         'Info restoran: metode pembayaran, jam buka, kebijakan, FAQ.',
     ),
 }
+
+
+# Nama argumen semua tool, untuk mengenali argumen yang ditulis model sebagai teks JSON.
+TOOL_ARGUMENTS = sorted({field for model, _, _ in TOOLS.values() for field in model.model_fields})
 
 
 def tool_definitions() -> list[dict]:

@@ -20,24 +20,23 @@ from pathlib import Path
 
 from app.config import Settings
 from app.llm.base import LLM
-from app.llm.openai_compatible import OpenAICompatibleLLM
+from app.llm.openai_compatible import PROVIDERS, OpenAICompatibleLLM
 from evals.runner import HERE, ScenarioResult, load_inputs, run_scenario
 
 DEFAULT_JUDGE_MODEL = 'gemini-2.5-pro'
 
 
 def build_llm(provider: str, model: str, settings: Settings, max_retries: int) -> LLM:
-    keys = {'gemini': settings.gemini_api_key, 'groq': settings.groq_api_key}
     return OpenAICompatibleLLM(
-        provider, keys.get(provider, ''), model, settings.llm_timeout_seconds, max_retries
+        provider, settings.api_key_for(provider), model, settings.llm_timeout_seconds, max_retries
     )
 
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--provider', choices=['gemini', 'groq'], required=True)
+    parser.add_argument('--provider', choices=sorted(PROVIDERS), required=True)
     parser.add_argument('--model', default='')
-    parser.add_argument('--judge-provider', default='gemini', choices=['gemini', 'groq'])
+    parser.add_argument('--judge-provider', default='gemini', choices=sorted(PROVIDERS))
     parser.add_argument('--judge-model', default=DEFAULT_JUDGE_MODEL)
     parser.add_argument('--no-judge', action='store_true', help='hanya pemeriksaan deterministik')
     parser.add_argument('--only', default='', help='daftar id skenario, mis. E01,E05')

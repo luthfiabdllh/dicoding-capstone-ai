@@ -42,6 +42,15 @@ cp .env.example .env        # isi NEST_URL, CHATBOT_SERVICE_TOKEN, CHAT_SESSION_
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
+### CORS
+
+Widget chat berjalan di halaman menu QR, yang memakai hostname tenant (`qr_base_url`), bukan hanya `www`. Origin yang diizinkan:
+
+- `CORS_ORIGINS`: daftar tetap (JSON array), misalnya apex publik.
+- `CORS_ORIGIN_REGEX`: pola subdomain tenant, misalnya `^https://[a-z0-9-]+\.tumbass\.my\.id$` di produksi atau `^http://[a-z0-9-]+\.tumbass\.localhost:5173$` di lokal.
+
+Tenant dengan custom domain (bukan subdomain `tumbass.my.id`) tidak tercakup regex; tambahkan origin-nya ke `CORS_ORIGINS`. Tanpa itu browser memblokir permintaan chat dari halaman menu tenant tersebut.
+
 ### Database
 
 Layanan memakai role Postgres sendiri yang hanya berhak atas skema `chatbot` (kontrak 5.5). Sekali oleh admin database, lalu migrasi:
@@ -84,4 +93,4 @@ Laporan ditulis ke `evals/results/` (JSON lengkap + ringkasan Markdown): persent
 
 - **Batas laju per IP di memori proses.** Batas per sesi dan "satu giliran berjalan" sudah di Postgres (berlaku lintas container), tetapi batas per IP per menit dihitung per container. Di belakang reverse proxy, jalankan uvicorn dengan `--forwarded-allow-ips` yang sesuai agar IP klien terbaca benar.
 - **Gemini belum teruji** karena kredit prabayar akun habis (HTTP 402). Groq sudah teruji: tool calling dan `stream_options.include_usage` berjalan; tier gratisnya dibatasi 8K token/menit dan 200K token/hari per model, tidak cukup untuk produksi.
-- Model kecil kadang menulis pemanggilan tool sebagai teks. `app/text_filter.py` membuangnya sebelum sampai ke pelanggan dan mencatat jumlahnya (`leaked_tool_text` di log), tetapi aksi yang dimaksud (tombol cepat, kartu) tidak terjadi; pantau angka ini saat memilih model.
+- Model kecil kadang menulis pemanggilan tool sebagai teks. `app/text_filter.py` membuangnya sebelum sampai ke pelanggan dan mencatat jumlahnya (`leaked_tool_text` di log). Baris tombol seperti "Tombol cepat: A | B" dan argumen mentah seperti `{"pilihan": [...]}` diubah menjadi event `tombol_cepat` bila model tidak memanggil tool-nya; pemanggilan lain yang ditulis sebagai teks (mis. kartu) tetap tidak terjadi. Pantau angka ini saat memilih model.

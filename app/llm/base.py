@@ -24,6 +24,13 @@ class TextDelta:
 
 
 @dataclass(frozen=True)
+class ToolStarted:
+    """Nama tool sudah diketahui walau argumennya masih mengalir; untuk status di UI."""
+
+    name: str
+
+
+@dataclass(frozen=True)
 class ToolCalls:
     calls: list[ToolCall]
 
@@ -34,7 +41,7 @@ class Usage:
     output_tokens: int
 
 
-LLMEvent = TextDelta | ToolCalls | Usage
+LLMEvent = TextDelta | ToolStarted | ToolCalls | Usage
 
 
 class LLMError(Exception):

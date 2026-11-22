@@ -29,6 +29,7 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB, UUID, insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -192,7 +193,10 @@ class PostgresSessionStore:
             # Retry dengan clientMessageId yang sama setelah gagal/terputus boleh diulang.
             statement = statement.on_conflict_do_update(
                 index_elements=['session_id', 'client_message_id'],
-                index_where=messages.c.role == 'user',
+                # Harus literal, sama persis dengan predikat index parsial di migrasi 0001.
+                # Sebagai parameter ($n), Postgres berhenti bisa mencocokkan index setelah
+                # prepared statement beralih ke generic plan (eksekusi ke-6 di satu koneksi).
+                index_where=sql_text("role = 'user'"),
                 set_={
                     'status': 'pending',
                     'content': statement.excluded.content,

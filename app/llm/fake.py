@@ -6,7 +6,7 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
-from app.llm.base import LLMEvent, TextDelta, ToolCall, ToolCalls, Usage
+from app.llm.base import LLMEvent, TextDelta, ToolCall, ToolCalls, ToolStarted, Usage
 
 
 @dataclass
@@ -30,6 +30,8 @@ class FakeLLM:
         step = self.steps.pop(0) if self.steps else Step(text='Baik.')
         for word in step.text.split(' ') if step.text else []:
             yield TextDelta(word + ' ')
+        for name, _ in step.tool_calls:
+            yield ToolStarted(name)
         if step.tool_calls:
             yield ToolCalls(
                 [

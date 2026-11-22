@@ -47,6 +47,7 @@ def _configure_logging() -> None:
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     cart: list[CartLine] = Field(default_factory=list, max_length=MAX_LINES)
+    # Hanya untuk metrik pemakaian tombol; model membaca labelnya dari `message`.
     quickReplyId: str | None = Field(default=None, max_length=20)
     clientMessageId: uuid.UUID
 
@@ -255,7 +256,7 @@ def create_app(
                         await store.finish_turn(claims, record)
                     except StoreError as error:
                         logger.error(json.dumps({'msg': 'store_error', 'error': str(error)}))
-                _log_turn(claims, metrics, status, cost)
+                _log_turn(claims, metrics, status, cost, quick_reply=body.quickReplyId is not None)
 
         return _stream(events())
 
@@ -313,7 +314,9 @@ async def _purge_forever(store: SessionStore, settings: Settings) -> None:
         await asyncio.sleep(settings.purge_interval_hours * 3600)
 
 
-def _log_turn(claims: ChatClaims, metrics: TurnMetrics, status: str, cost: float) -> None:
+def _log_turn(
+    claims: ChatClaims, metrics: TurnMetrics, status: str, cost: float, *, quick_reply: bool
+) -> None:
     # Tanpa isi pesan: hanya angka untuk pemantauan biaya, latensi, dan galat (PRD bagian 9).
     logger.info(
         json.dumps(
@@ -322,6 +325,7 @@ def _log_turn(claims: ChatClaims, metrics: TurnMetrics, status: str, cost: float
                 'status': status,
                 'tenant_id': claims.tenant_id,
                 'session_id': claims.session_id,
+                'quick_reply': quick_reply,
                 'llm_calls': metrics.llm_calls,
                 'input_tokens': metrics.input_tokens,
                 'output_tokens': metrics.output_tokens,

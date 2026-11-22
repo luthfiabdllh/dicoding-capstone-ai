@@ -9,13 +9,28 @@ from dataclasses import dataclass, field
 
 from app.cart import CartLine, WorkingCart
 from app.catalog import Catalog
-from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, Usage
+from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, ToolStarted, Usage
 from app.prompts import system_prompt, turn_context
 from app.store import SessionState
 from app.text_filter import ToolTextFilter
-from app.tools import TOOLS, TurnState, execute_tool, tool_definitions
+from app.tools import (
+    MAX_QUICK_REPLIES,
+    TOOL_ARGUMENTS,
+    TOOL_STATUS,
+    TOOLS,
+    QuickReplyArgs,
+    TurnState,
+    execute_tool,
+    tombol_cepat,
+    tool_definitions,
+)
 
 FALLBACK_TEXT = 'Maaf, aku belum bisa memproses itu. Coba ulangi dengan kalimat lain, ya.'
+# Model kadang berhenti tanpa teks setelah membaca hasil tool; diminta menjawab sekali lagi.
+NUDGE = (
+    'Belum ada balasan untuk pelanggan. Balas sekarang berdasarkan hasil di atas, '
+    'termasuk menanyakan opsi wajib yang masih kurang.'
+)
 
 
 @dataclass
@@ -63,13 +78,24 @@ async def run_turn(
     ]
     tools = tool_definitions()
     reply_parts: list[str] = []
+    written_quick_replies: list[str] = []
+    shown_status: list[str] = []
+    nudged = False
+
+    def status(tool_name: str) -> list[dict]:
+        # Satu event per perubahan label; widget menampilkannya sampai teks datang.
+        label = TOOL_STATUS.get(tool_name)
+        if not label or (shown_status and shown_status[-1] == label):
+            return []
+        shown_status.append(label)
+        return [event('status', {'teks': label})]
 
     try:
         for step in range(max_steps + 1):
             # Langkah terakhir tanpa tool memaksa model menutup dengan teks.
             step_tools = tools if step < max_steps else []
             step_text: list[str] = []
-            text_filter = ToolTextFilter(list(TOOLS))
+            text_filter = ToolTextFilter(list(TOOLS), TOOL_ARGUMENTS)
             calls = None
             metrics.llm_calls += 1
             async for item in llm.stream(messages, step_tools, max_output_tokens):
@@ -78,6 +104,9 @@ async def run_turn(
                         if metrics.first_text_ms is None:
                             metrics.first_text_ms = (time.perf_counter() - started) * 1000
                         yield delta
+                elif isinstance(item, ToolStarted):
+                    for update in status(item.name):
+                        yield update
                 elif isinstance(item, ToolCalls):
                     calls = item.calls
                 elif isinstance(item, Usage):
@@ -86,6 +115,7 @@ async def run_turn(
             for delta in _emit(text_filter.flush(), step_text, reply_parts):
                 yield delta
             metrics.leaked_tool_text += text_filter.removed
+            written_quick_replies = text_filter.quick_reply_labels or written_quick_replies
             if ''.join(step_text).strip():
                 reply_parts.append(''.join(step_text).strip())
             assistant: dict = {'role': 'assistant', 'content': ''.join(step_text) or None}
@@ -100,8 +130,17 @@ async def run_turn(
                 ]
             messages.append(assistant)
             if not calls:
+                if not reply_parts and not nudged and step < max_steps:
+                    # Pesan asisten kosong tanpa tool_calls tidak dikirim ulang ke model.
+                    nudged = True
+                    messages.pop()
+                    messages.append({'role': 'user', 'content': NUDGE})
+                    continue
                 break
             for call in calls:
+                # Penyedia yang tidak mengalirkan nama tool lebih awal tetap mendapat status.
+                for update in status(call.name):
+                    yield update
                 metrics.tools.append(call.name)
                 cards_before = len(state.cards)
                 result = execute_tool(state, call.name, call.arguments)
@@ -129,6 +168,9 @@ async def run_turn(
             'keranjang_berubah',
             {'operasi': [op.model_dump(exclude_none=True) for op in state.cart.operations]},
         )
+    if not state.quick_replies and written_quick_replies:
+        # Model menulis tombol sebagai teks alih-alih memanggil tool; tetap tampilkan tombolnya.
+        tombol_cepat(state, QuickReplyArgs(pilihan=written_quick_replies[:MAX_QUICK_REPLIES]))
     if state.quick_replies:
         yield event('tombol_cepat', {'pilihan': state.quick_replies})
     session.remember(message, ' '.join(reply_parts), state.cards)

@@ -10,12 +10,9 @@ def create_llm(settings: Settings) -> LLM:
     if settings.llm_provider == 'fake':
         # Mode tiruan untuk pengembangan frontend sebelum API key tersedia.
         return _EchoFakeLLM()
-    api_key = {'gemini': settings.gemini_api_key, 'groq': settings.groq_api_key}.get(
-        settings.llm_provider, ''
-    )
     return OpenAICompatibleLLM(
         settings.llm_provider,
-        api_key,
+        settings.api_key_for(settings.llm_provider),
         settings.llm_model,
         settings.llm_timeout_seconds,
         settings.llm_max_retries,

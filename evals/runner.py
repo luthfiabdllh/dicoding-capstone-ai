@@ -283,6 +283,8 @@ def _as_operation(names: NameIndex, spec: dict) -> dict:
     }
 
 
+JUDGE_MAX_TOKENS = 8000
+
 JUDGE_SYSTEM = """Kamu penilai ketat untuk chatbot pemesanan restoran berbahasa Indonesia.
 Nilai setiap kriteria hanya berdasarkan transkrip. Jenis kriteria:
 - bertanya: balasan asisten pada giliran itu menanyakan hal tersebut kepada pelanggan.
@@ -341,7 +343,9 @@ async def _judge(scenario: dict, result: ScenarioResult, names: NameIndex, judge
             ),
         },
     ]
-    raw, usage = await judge.complete_json(messages, max_tokens=2000)
+    # Penilai model penalaran (mis. deepseek-v4-pro) menghitung token berpikir sebagai output;
+    # batas kecil membuat JSON terpotong dan semua butir jadi "tidak memberi putusan".
+    raw, usage = await judge.complete_json(messages, max_tokens=JUDGE_MAX_TOKENS)
     result.judge_tokens = (usage.input_tokens, usage.output_tokens)
     try:
         verdicts = {item['id']: item for item in json.loads(raw).get('hasil', [])}

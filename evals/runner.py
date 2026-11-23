@@ -53,6 +53,19 @@ class ScenarioResult:
         return not self.failures and all(item.get('lulus') for item in self.judged)
 
 
+def deep_merge(base: dict, override: dict) -> dict:
+    """Timpa fixture per skenario; dict digabung rekursif, nilai lain (termasuk list) diganti."""
+    merged = dict(base)
+    for key, value in override.items():
+        current = merged.get(key)
+        merged[key] = (
+            deep_merge(current, value)
+            if isinstance(current, dict) and isinstance(value, dict)
+            else value
+        )
+    return merged
+
+
 def load_inputs(scenarios_path: Path, context_path: Path) -> tuple[list[dict], dict]:
     return yaml.safe_load(scenarios_path.read_text()), json.loads(context_path.read_text())
 
@@ -218,7 +231,7 @@ async def run_scenario(
     max_steps: int = 6,
     max_output_tokens: int = 600,
 ) -> ScenarioResult:
-    context = ChatContext.model_validate({**base_context, **scenario.get('konteks', {})})
+    context = ChatContext.model_validate(deep_merge(base_context, scenario.get('konteks', {})))
     catalog = Catalog(context)
     names = NameIndex(catalog)
     result = ScenarioResult(scenario['id'], scenario['kategori'])

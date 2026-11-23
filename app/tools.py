@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.cart import CartError, WorkingCart
 from app.catalog import Catalog
+from app.restaurant_info import opening_status_text, restaurant_info_text
 from app.store import SessionState
 
 MAX_CARDS = 5
@@ -201,7 +202,8 @@ def info_tenant(state: TurnState, _: NoArgs) -> dict:
         'kota': tenant.city,
         'metode_pembayaran': [m.method for m in tenant.paymentMethods if m.enabled],
         'harga_belum_termasuk_pajak': not tenant.priceIncludesTax,
-        'informasi': tenant.knowledge or 'Tidak ada informasi tambahan.',
+        'status_saat_ini': opening_status_text(tenant.openingStatus),
+        'informasi': restaurant_info_text(tenant),
     }
 
 
@@ -268,7 +270,8 @@ TOOLS: dict[str, tuple[type[BaseModel], ToolFunction, str]] = {
     'info_tenant': (
         NoArgs,
         info_tenant,
-        'Info restoran: metode pembayaran, jam buka, kebijakan, FAQ.',
+        'Info restoran: status buka saat ini, jam buka, libur, wifi, reservasi, kebijakan, '
+        'fasilitas, metode pembayaran.',
     ),
 }
 

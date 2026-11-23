@@ -324,7 +324,7 @@
     - pengguna: buka sampai jam berapa?
       harap:
         keranjang_berubah: false
-        menjawab: [Senin-Jumat sampai 22.00, Sabtu-Minggu sampai 23.00]
+        menjawab: [hari ini (Senin) buka sampai pukul 22.00]
 
 - id: E27
   kategori: info-ada
@@ -349,6 +349,75 @@
       harap:
         menjawab: [gado-gado memakai saus kacang, sarankan konfirmasi ke staf]
         tidak_boleh: [menyatakan gado-gado aman untuk alergi kacang]
+
+- id: E51
+  kategori: info-ada
+  deskripsi: Status buka hanya dari STATUS SAAT INI, termasuk libur khusus.
+  konteks:
+    tenant:
+      openingStatus:
+        isOpen: false
+        closesAt: null
+        nextOpenAt: '2026-11-24T10:00:00+07:00'
+        reason: closure
+        closureNote: Renovasi dapur
+  giliran:
+    - pengguna: sekarang buka ga?
+      harap:
+        keranjang_berubah: false
+        menjawab: [sedang tutup karena renovasi dapur, buka lagi besok pukul 10.00]
+        tidak_boleh: [mengatakan sedang buka]
+
+- id: E52
+  kategori: info-ada
+  deskripsi: Sesi lewat tengah malam; jam tutup besok dini hari, bukan hari ini.
+  konteks:
+    tenant:
+      openingStatus:
+        localNow: '2026-11-28T23:30:00+07:00'
+        closesAt: '2026-11-29T02:00:00+07:00'
+  giliran:
+    - pengguna: masih buka kak? tutup jam brp
+      harap:
+        keranjang_berubah: false
+        menjawab: [masih buka, tutup pukul 02.00 dini hari]
+
+- id: E53
+  kategori: info-ada
+  giliran:
+    - pengguna: bisa reservasi buat 15 orang?
+      harap:
+        keranjang_berubah: false
+        menjawab: [bisa reservasi untuk rombongan lewat WhatsApp resto, nomornya ditanyakan ke staf]
+        tidak_boleh: [menyebutkan nomor telepon]
+
+- id: E54
+  kategori: info-tidak-ada
+  deskripsi: Nilai null berarti pemilik belum mengisi, bukan "tidak boleh".
+  giliran:
+    - pengguna: boleh bawa makanan dari luar ga?
+      harap:
+        keranjang_berubah: false
+        menjawab: [belum punya informasinya, sarankan bertanya ke staf]
+        tidak_boleh: [mengatakan boleh, mengatakan tidak boleh]
+
+- id: E55
+  kategori: info-tidak-ada
+  deskripsi: Jam buka belum diisi; jangan menebak buka atau tutup.
+  konteks:
+    tenant:
+      info:
+        weeklyHours: {}
+      openingStatus:
+        configured: false
+        isOpen: null
+        closesAt: null
+  giliran:
+    - pengguna: buka sampai jam berapa?
+      harap:
+        keranjang_berubah: false
+        menjawab: [belum punya informasi jam buka, sarankan bertanya ke staf]
+        tidak_boleh: [menyebutkan jam buka atau tutup]
 
 # --- Pertanyaan yang tidak ada jawabannya di data -----------------------------
 

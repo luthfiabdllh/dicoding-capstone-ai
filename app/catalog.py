@@ -43,6 +43,60 @@ class PaymentMethod(BaseModel):
     enabled: bool
 
 
+class OpeningSession(BaseModel):
+    open: str
+    close: str
+
+
+class Closure(BaseModel):
+    date: str
+    note: str = ''
+
+
+class Wifi(BaseModel):
+    ssid: str
+    # None bila pemilik menyembunyikannya; Nest tidak pernah mengirimnya.
+    password: str | None = None
+    passwordHidden: bool = False
+
+
+class Reservation(BaseModel):
+    accepted: bool | None = None
+    contact: str | None = None
+    note: str = ''
+
+
+class Policies(BaseModel):
+    halal: str = 'unknown'
+    takeaway: bool | None = None
+    outsideFood: bool | None = None
+    note: str = ''
+
+
+class RestaurantInfo(BaseModel):
+    """Info restoran terstruktur (kontrak-chatbot.md 3.4); None berarti belum diisi."""
+
+    weeklyHours: dict[str, list[OpeningSession]] = Field(default_factory=dict)
+    upcomingClosures: list[Closure] = Field(default_factory=list)
+    wifi: Wifi | None = None
+    reservation: Reservation = Field(default_factory=Reservation)
+    policies: Policies = Field(default_factory=Policies)
+    facilities: list[str] = Field(default_factory=list)
+    facilityNote: str = ''
+
+
+class OpeningStatus(BaseModel):
+    """Dihitung Nest dari jam buka dan zona waktu tenant saat konteks diminta."""
+
+    configured: bool = False
+    isOpen: bool | None = None
+    localNow: str | None = None
+    closesAt: str | None = None
+    nextOpenAt: str | None = None
+    reason: str | None = None
+    closureNote: str | None = None
+
+
 class Tenant(BaseModel):
     name: str
     city: str
@@ -50,7 +104,11 @@ class Tenant(BaseModel):
     paymentMethods: list[PaymentMethod]
     priceIncludesTax: bool
     taxRateBps: int
+    # Catatan lain dari pemilik; info terstruktur ada di `info`.
     knowledge: str = ''
+    # Default agar tetap berjalan dengan Nest yang belum mengirim info terstruktur.
+    info: RestaurantInfo = Field(default_factory=RestaurantInfo)
+    openingStatus: OpeningStatus = Field(default_factory=OpeningStatus)
 
 
 class Table(BaseModel):

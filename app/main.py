@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import uuid
@@ -16,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agent import TurnMetrics, run_turn
 from app.auth import ChatAuthError, ChatClaims, verify_chat_token
@@ -24,6 +26,7 @@ from app.catalog import Catalog
 from app.config import Settings, get_settings
 from app.llm.base import LLM
 from app.llm.factory import create_llm
+from app.metrics import MetricsRequest, collect_metrics
 from app.nest_client import ContextProvider, NestContextProvider, UpstreamError
 from app.store import InMemorySessionStore, SessionStore, StoreError, TurnRecord
 
@@ -155,6 +158,21 @@ def create_app(
             ]
         }
 
+    @app.post('/v1/internal/metrics')
+    async def metrics(request: Request, body: MetricsRequest) -> dict:
+        # Hanya Nest yang memanggil ini (kontrak-chatbot.md 5.7); isinya angka, tanpa teks.
+        expected = settings.chatbot_service_token
+        given = request.headers.get('x-service-token', '')
+        if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+            raise ApiError(401, 'SERVICE_TOKEN_INVALID', 'Token layanan tidak valid.')
+        engine = getattr(resources['store'], 'engine', None)
+        if engine is None:
+            raise ApiError(503, 'METRICS_UNAVAILABLE', 'Metrik membutuhkan DATABASE_URL.')
+        try:
+            return await collect_metrics(engine, body)
+        except SQLAlchemyError as error:
+            raise StoreError(error.__class__.__name__) from error
+
     @app.post('/v1/chat/messages')
     async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
         claims = authenticate(request)
@@ -187,7 +205,9 @@ def create_app(
                 503, 'UPSTREAM_UNAVAILABLE', 'Asisten sedang tidak tersedia. Pesan lewat menu, ya.'
             ) from error
         # Atomik di penyimpanan: satu giliran berjalan per sesi, juga lintas container.
-        if not await store.begin_turn(claims, client_message_id, message):
+        if not await store.begin_turn(
+            claims, client_message_id, message, quick_reply=body.quickReplyId is not None
+        ):
             raise ApiError(409, 'TURN_IN_PROGRESS', 'Tunggu balasan sebelumnya selesai.')
 
         metrics = TurnMetrics()
@@ -226,6 +246,9 @@ def create_app(
                     output_tokens=metrics.output_tokens,
                     cost_estimate=cost,
                     latency_ms=round(metrics.total_ms),
+                    first_text_ms=(
+                        round(metrics.first_text_ms) if metrics.first_text_ms is not None else None
+                    ),
                 )
                 # Klien yang memutus koneksi membatalkan task; status tetap harus tersimpan.
                 with anyio.CancelScope(shield=True):

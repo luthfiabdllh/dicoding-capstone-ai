@@ -73,6 +73,8 @@ messages = Table(
     Column('tokens_out', Integer, nullable=False, server_default='0'),
     Column('cost_estimate', Numeric(12, 6), nullable=False, server_default='0'),
     Column('latency_ms', Integer),
+    Column('first_text_ms', Integer),
+    Column('quick_reply', Boolean, nullable=False, server_default='false'),
     Column('created_at', DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
@@ -170,7 +172,9 @@ class PostgresSessionStore:
             )
 
     @_store_errors
-    async def begin_turn(self, claims: ChatClaims, client_message_id: str, text: str) -> bool:
+    async def begin_turn(
+        self, claims: ChatClaims, client_message_id: str, text: str, *, quick_reply: bool = False
+    ) -> bool:
         async with self.engine.begin() as connection:
             await connection.execute(
                 update(messages)
@@ -189,6 +193,7 @@ class PostgresSessionStore:
                 role='user',
                 status='pending',
                 content=mask_personal_data(text)[:MAX_CONTENT],
+                quick_reply=quick_reply,
             )
             # Retry dengan clientMessageId yang sama setelah gagal/terputus boleh diulang.
             statement = statement.on_conflict_do_update(
@@ -200,6 +205,7 @@ class PostgresSessionStore:
                 set_={
                     'status': 'pending',
                     'content': statement.excluded.content,
+                    'quick_reply': statement.excluded.quick_reply,
                     'created_at': func.now(),
                 },
                 where=or_(messages.c.status == 'aborted', messages.c.status == 'failed'),
@@ -220,6 +226,7 @@ class PostgresSessionStore:
             'tokens_out': record.output_tokens,
             'cost_estimate': record.cost_estimate,
             'latency_ms': record.latency_ms,
+            'first_text_ms': record.first_text_ms,
             'tool_calls': record.tools,
         }
         async with self.engine.begin() as connection:

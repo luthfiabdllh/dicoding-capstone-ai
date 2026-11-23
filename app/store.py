@@ -72,6 +72,7 @@ class TurnRecord:
     output_tokens: int = 0
     cost_estimate: float = 0.0
     latency_ms: int = 0
+    first_text_ms: int | None = None
 
     @property
     def reply(self) -> dict | None:
@@ -86,7 +87,9 @@ class SessionStore(Protocol):
 
     async def replay(self, claims: ChatClaims, client_message_id: str) -> list[dict] | None: ...
 
-    async def begin_turn(self, claims: ChatClaims, client_message_id: str, text: str) -> bool:
+    async def begin_turn(
+        self, claims: ChatClaims, client_message_id: str, text: str, *, quick_reply: bool = False
+    ) -> bool:
         """Catat pesan pelanggan sebagai `pending`. False bila giliran lain masih berjalan."""
         ...
 
@@ -137,7 +140,10 @@ class InMemorySessionStore:
         turn = self._get(claims).turns.get(client_message_id)
         return turn.events if turn and turn.status == 'completed' else None
 
-    async def begin_turn(self, claims: ChatClaims, client_message_id: str, text: str) -> bool:
+    async def begin_turn(
+        self, claims: ChatClaims, client_message_id: str, text: str, *, quick_reply: bool = False
+    ) -> bool:
+        # Penyimpanan memori hanya untuk pengembangan; metrik dasbor butuh Postgres.
         stored = self._get(claims)
         now = time.time()
         for turn in stored.turns.values():

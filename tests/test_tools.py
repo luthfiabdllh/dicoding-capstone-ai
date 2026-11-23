@@ -117,3 +117,37 @@ def test_detail_includes_option_ids_and_exact_prices(catalog):
         'Paha': 0,
         'Dada': 3000,
     }
+
+
+def _with_status(**status):
+    context = load_context()
+    context.tenant.openingStatus = context.tenant.openingStatus.model_copy(update=status)
+    return Catalog(context)
+
+
+def test_cart_stays_unchanged_while_the_restaurant_is_closed():
+    catalog = _with_status(configured=True, isOpen=False, reason='closure')
+    teh = menu(catalog, 'Air Mineral').id
+    state = make_state(catalog, [line(catalog, 'Air Mineral')])
+    line_id = state.cart.lines[0].id
+
+    added = call(state, 'tambah_ke_keranjang', menu_id=teh, jumlah=1)
+    changed = call(state, 'ubah_item_keranjang', line_id=line_id, jumlah=3)
+
+    assert 'sedang tutup' in added['galat']
+    assert 'sedang tutup' in changed['galat']
+    assert state.cart.operations == []
+    # Menghapus dan melihat keranjang tetap boleh.
+    assert call(state, 'lihat_keranjang')['keranjang']
+    assert call(state, 'hapus_item_keranjang', line_id=line_id) == {'berhasil': True}
+
+
+def test_cart_is_open_when_open_or_hours_are_not_configured():
+    for status in ({'configured': True, 'isOpen': True}, {'configured': False, 'isOpen': None}):
+        catalog = _with_status(**status)
+        state = make_state(catalog)
+        teh = menu(catalog, 'Air Mineral').id
+
+        result = call(state, 'tambah_ke_keranjang', menu_id=teh, jumlah=1)
+
+        assert result.get('berhasil') is True, status

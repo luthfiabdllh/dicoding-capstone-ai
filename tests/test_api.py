@@ -141,6 +141,17 @@ def test_limits_messages_per_session():
     assert statuses == [200, 200, 429]
 
 
+def test_does_not_limit_by_ip_behind_the_nest_proxy():
+    # Di belakang proxy Nest semua pelanggan berbagi satu IP; batas per IP ada di Nest.
+    client, _, _ = make_client(max_messages_per_session=1)
+    with client:
+        statuses = [
+            send(client, mint_token(session_id=str(uuid.uuid4()))).status_code for _ in range(25)
+        ]
+
+    assert statuses == [200] * 25
+
+
 def test_maps_upstream_and_revoked_sessions():
     upstream, _, _ = make_client(context=FakeContext(UpstreamError('down')))
     revoked, _, _ = make_client(

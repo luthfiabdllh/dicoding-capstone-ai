@@ -39,9 +39,8 @@ class Settings(BaseSettings):
     llm_price_input_per_mtok: float = 0.0
     llm_price_output_per_mtok: float = 0.0
 
-    # Batas penggunaan (kontrak-chatbot.md 5.4)
+    # Batas penggunaan (kontrak-chatbot.md 5.4); batas per IP ditegakkan proxy Nest.
     max_messages_per_session: int = 40
-    max_messages_per_ip_per_minute: int = 20
     max_message_length: int = 500
     max_tool_steps: int = 6
     history_turns: int = 10

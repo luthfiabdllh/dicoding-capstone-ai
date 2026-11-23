@@ -115,12 +115,28 @@ def detail_menu(state: TurnState, args: MenuArgs) -> dict:
     }
 
 
+CLOSED_ERROR = (
+    'Restoran sedang tutup, keranjang tidak bisa diisi. Sampaikan kapan buka lagi '
+    'dari STATUS SAAT INI dan jangan menawarkan pesan untuk nanti.'
+)
+
+
+def _closed(state: TurnState) -> bool:
+    # Hanya status yang dikonfigurasi pemilik; jam buka belum diisi tidak memblokir.
+    status = state.catalog.context.tenant.openingStatus
+    return status.configured and status.isOpen is False
+
+
 def tambah_ke_keranjang(state: TurnState, args: AddArgs) -> dict:
+    if _closed(state):
+        return {'galat': CLOSED_ERROR}
     line = state.cart.add(args.menu_id, args.jumlah, args.opsi_ids, args.catatan)
     return {'berhasil': True, 'line_id': line.id, 'jumlah_di_keranjang': line.quantity}
 
 
 def ubah_item_keranjang(state: TurnState, args: UpdateArgs) -> dict:
+    if _closed(state):
+        return {'galat': CLOSED_ERROR}
     line = state.cart.update(args.line_id, args.jumlah, args.opsi_ids, args.catatan)
     return {'berhasil': True, 'line_id': line.id, 'jumlah_di_keranjang': line.quantity}
 

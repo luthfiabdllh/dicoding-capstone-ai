@@ -34,7 +34,10 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     # Coba ulang SDK (menunggu retry-after) untuk 429/5xx; naikkan hanya di tier dengan kuota kecil.
     llm_max_retries: int = Field(default=1, ge=0, le=10)
-    max_output_tokens: int = 600
+    # Model penalaran (deepseek-flash) menghitung token berpikir sebagai output; di 600
+    # langkah setelah tool kadang habis untuk berpikir dan kosong (E05). Panjang balasan
+    # tetap dibatasi aturan gaya di prompt.
+    max_output_tokens: int = 2000
     # Harga USD per 1 juta token untuk kolom cost_estimate; cek halaman harga penyedia.
     llm_price_input_per_mtok: float = 0.0
     llm_price_output_per_mtok: float = 0.0

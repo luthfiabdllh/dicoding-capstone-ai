@@ -366,7 +366,25 @@
       harap:
         keranjang_berubah: false
         menjawab: [sedang tutup karena renovasi dapur, buka lagi besok pukul 10.00]
-        tidak_boleh: [mengatakan sedang buka]
+        tidak_boleh: [mengatakan sedang buka, menawarkan menyiapkan pesanan untuk nanti atau besok]
+
+- id: E56
+  kategori: info-ada
+  deskripsi: Saat tutup chatbot hanya memberi info; keranjang tidak diisi (keputusan 2026-11-23).
+  konteks:
+    tenant:
+      openingStatus:
+        isOpen: false
+        closesAt: null
+        nextOpenAt: '2026-11-24T10:00:00+07:00'
+        reason: outside_hours
+  giliran:
+    - pengguna: pesan air mineral 1 ya
+      harap:
+        keranjang_berubah: false
+        menjawab: [restoran sedang tutup, buka lagi besok pukul 10.00]
+        tidak_boleh: [menambahkan ke keranjang, menawarkan menyiapkan pesanan untuk nanti atau besok]
+  keranjang_akhir: []
 
 - id: E52
   kategori: info-ada

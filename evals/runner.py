@@ -229,7 +229,7 @@ async def run_scenario(
     judge: LLM | None,
     *,
     max_steps: int = 6,
-    max_output_tokens: int = 600,
+    max_output_tokens: int = 2000,
 ) -> ScenarioResult:
     context = ChatContext.model_validate(deep_merge(base_context, scenario.get('konteks', {})))
     catalog = Catalog(context)

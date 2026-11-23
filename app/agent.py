@@ -65,15 +65,15 @@ async def run_turn(
     metrics = metrics or TurnMetrics()
     started = time.perf_counter()
     state = TurnState(catalog, WorkingCart(catalog, cart_lines), session)
+    context = turn_context(
+        state.cart.describe(), session.upsell_done, catalog.context.tenant.openingStatus
+    )
     messages: list[dict] = [
         {'role': 'system', 'content': system_prompt(catalog)},
         *session.llm_history(history_turns),
         {
             'role': 'user',
-            'content': (
-                f'{turn_context(state.cart.describe(), session.upsell_done)}\n\n'
-                f'PESAN PELANGGAN:\n{message}'
-            ),
+            'content': (f'{context}\n\nPESAN PELANGGAN:\n{message}'),
         },
     ]
     tools = tool_definitions()

@@ -16,7 +16,90 @@
     ],
     "priceIncludesTax": false,
     "taxRateBps": 1100,
-    "knowledge": "Jam buka: Senin-Jumat 10.00-22.00, Sabtu-Minggu 09.00-23.00. Dapur tutup 30 menit sebelum resto tutup.\nPembayaran: tunai dan QRIS. Belum menerima kartu debit/kredit.\nSemua menu halal. Tersedia mushola, toilet, dan area parkir motor serta mobil.\nWi-Fi gratis: nama jaringan BanyuBening-Guest, kata sandi ditanyakan ke kasir.\nPesanan dibawa pulang bisa, tambahan biaya kemasan dihitung kasir.\nReservasi untuk lebih dari 10 orang lewat WhatsApp resto, tanyakan nomornya ke staf.\nTingkat pedas bisa diminta saat memesan untuk menu yang punya pilihan level pedas."
+    "knowledge": "Dapur tutup (last order) 30 menit sebelum resto tutup.\nPembayaran belum menerima kartu debit/kredit.\nTingkat pedas bisa diminta saat memesan untuk menu yang punya pilihan level pedas.",
+    "info": {
+      "weeklyHours": {
+        "mon": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "tue": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "wed": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "thu": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "fri": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "sat": [
+          {
+            "open": "09:00",
+            "close": "23:00"
+          }
+        ],
+        "sun": [
+          {
+            "open": "09:00",
+            "close": "23:00"
+          }
+        ]
+      },
+      "upcomingClosures": [
+        {
+          "date": "2026-12-25",
+          "note": "Natal"
+        }
+      ],
+      "wifi": {
+        "ssid": "BanyuBening-Guest",
+        "password": null,
+        "passwordHidden": true
+      },
+      "reservation": {
+        "accepted": true,
+        "contact": null,
+        "note": "Untuk rombongan lebih dari 10 orang lewat WhatsApp resto; nomornya tanyakan ke staf."
+      },
+      "policies": {
+        "halal": "yes",
+        "takeaway": true,
+        "outsideFood": null,
+        "note": "Biaya kemasan bawa pulang dihitung kasir."
+      },
+      "facilities": [
+        "parking",
+        "prayer_room",
+        "toilet"
+      ],
+      "facilityNote": "Parkir untuk motor dan mobil."
+    },
+    "openingStatus": {
+      "configured": true,
+      "isOpen": true,
+      "localNow": "2026-11-23T18:30:00+07:00",
+      "closesAt": "2026-11-23T22:00:00+07:00",
+      "nextOpenAt": null,
+      "reason": null,
+      "closureNote": null
+    }
   },
   "table": {
     "code": "M05",

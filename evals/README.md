@@ -31,7 +31,7 @@ python evals/check_scenarios.py
 - id: E05                    # unik
   kategori: banyak-item       # untuk laporan per kategori
   deskripsi: ...              # opsional
-  konteks: { bestSellers: [] }  # opsional, menimpa field fixture
+  konteks: { bestSellers: [] }  # opsional, menimpa field fixture (dict digabung rekursif)
   keranjang_awal: [...]       # opsional, snapshot keranjang sebelum giliran pertama
   giliran:
     - aksi_ui:                # opsional, perubahan lewat UI/kartu sebelum pesan dikirim

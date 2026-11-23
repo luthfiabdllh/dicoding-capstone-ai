@@ -5,9 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import time
 import uuid
-from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
@@ -57,24 +55,6 @@ class ApiError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
-class IpRateLimiter:
-    """Batas per IP per menit di memori proses; cukup untuk satu container MVP."""
-
-    def __init__(self, limit: int, window_seconds: float = 60.0):
-        self.limit, self.window = limit, window_seconds
-        self.hits: dict[str, deque[float]] = defaultdict(deque)
-
-    def allow(self, key: str) -> bool:
-        now = time.monotonic()
-        hits = self.hits[key]
-        while hits and now - hits[0] > self.window:
-            hits.popleft()
-        if len(hits) >= self.limit:
-            return False
-        hits.append(now)
-        return True
-
-
 def create_app(
     settings: Settings | None = None,
     llm: LLM | None = None,
@@ -83,7 +63,6 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     _configure_logging()
-    limiter = IpRateLimiter(settings.max_messages_per_ip_per_minute)
     resources: dict = {'llm': llm, 'context': context_provider, 'store': store}
 
     @asynccontextmanager
@@ -196,10 +175,8 @@ def create_app(
             session = await store.load(claims, settings.history_turns)
         except ChatAuthError as error:
             raise auth_error(error) from error
-        client_ip = request.client.host if request.client else 'unknown'
-        if session.message_count >= settings.max_messages_per_session or not limiter.allow(
-            client_ip
-        ):
+        # Batas per IP ada di proxy Nest: di sini semua permintaan datang dari IP Nest.
+        if session.message_count >= settings.max_messages_per_session:
             raise ApiError(429, 'RATE_LIMITED', 'Terlalu banyak pesan. Coba lagi sebentar lagi.')
         try:
             context = await resources['context'].get_context(claims)

@@ -91,6 +91,6 @@ Laporan ditulis ke `evals/results/` (JSON lengkap + ringkasan Markdown): persent
 
 ## Batasan saat ini
 
-- **Batas laju per IP di memori proses.** Batas per sesi dan "satu giliran berjalan" sudah di Postgres (berlaku lintas container), tetapi batas per IP per menit dihitung per container. Di belakang reverse proxy, jalankan uvicorn dengan `--forwarded-allow-ips` yang sesuai agar IP klien terbaca benar.
+- **Batas laju per IP ada di Nest, bukan di sini.** Frontend memanggil layanan ini lewat proxy Nest (`kontrak-chatbot.md` 5.6), sehingga semua permintaan datang dari IP Nest. Layanan ini hanya menegakkan batas per sesi dan "satu giliran berjalan" (di Postgres, berlaku lintas container). Jangan membuka layanan ini langsung ke publik.
 - **Gemini belum teruji** karena kredit prabayar akun habis (HTTP 402). Groq sudah teruji: tool calling dan `stream_options.include_usage` berjalan; tier gratisnya dibatasi 8K token/menit dan 200K token/hari per model, tidak cukup untuk produksi.
 - Model kecil kadang menulis pemanggilan tool sebagai teks. `app/text_filter.py` membuangnya sebelum sampai ke pelanggan dan mencatat jumlahnya (`leaked_tool_text` di log). Baris tombol seperti "Tombol cepat: A | B" dan argumen mentah seperti `{"pilihan": [...]}` diubah menjadi event `tombol_cepat` bila model tidak memanggil tool-nya; pemanggilan lain yang ditulis sebagai teks (mis. kartu) tetap tidak terjadi. Pantau angka ini saat memilih model.

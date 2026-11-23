@@ -1,0 +1,197 @@
+"""Agregat untuk dasbor Asisten AI (kontrak-chatbot.md 5.7).
+
+Hanya angka per tenant; isi pesan, kartu, dan event tidak pernah dikembalikan.
+Hari dan jam dihitung menurut zona waktu tenant yang dikirim Nest.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+MAX_RANGE_DAYS = 31
+MAX_TENANTS = 100
+
+
+class MetricsTenant(BaseModel):
+    id: str = Field(pattern=r'^[0-9a-fA-F-]{36}$')
+    timezone: str
+
+    @field_validator('timezone')
+    @classmethod
+    def known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError('zona waktu tidak dikenal') from error
+        return value
+
+
+class MetricsRequest(BaseModel):
+    start: datetime = Field(alias='from')
+    end: datetime = Field(alias='to')
+    tenants: list[MetricsTenant] = Field(min_length=1, max_length=MAX_TENANTS)
+    # Agregat gabungan semua tenant; persentil tidak bisa dijumlahkan di Nest.
+    combined: bool = False
+
+    @model_validator(mode='after')
+    def bounded_range(self) -> MetricsRequest:
+        if self.start.tzinfo is None or self.end.tzinfo is None:
+            raise ValueError('from dan to harus memakai zona waktu')
+        if self.end <= self.start:
+            raise ValueError('to harus setelah from')
+        if (self.end - self.start).total_seconds() > MAX_RANGE_DAYS * 86_400:
+            raise ValueError(f'rentang maksimal {MAX_RANGE_DAYS} hari')
+        if self.combined and len({tenant.timezone for tenant in self.tenants}) > 1:
+            raise ValueError('combined butuh zona waktu yang sama untuk semua tenant')
+        return self
+
+
+_TENANTS = 'CAST(:tenants AS uuid[])'
+_RANGE = f'tenant_id = ANY({_TENANTS}) AND created_at >= :start AND created_at < :end'
+_M_RANGE = f'm.tenant_id = ANY({_TENANTS}) AND m.created_at >= :start AND m.created_at < :end'
+
+_USAGE = text(f"""
+    SELECT count(*) AS messages,
+           count(DISTINCT session_id) AS conversations,
+           count(*) FILTER (WHERE quick_reply) AS quick_reply_messages,
+           count(*) FILTER (WHERE status = 'failed') AS failed_turns,
+           count(*) FILTER (WHERE status = 'aborted') AS aborted_turns
+    FROM chatbot.messages
+    WHERE role = 'user' AND {_RANGE}
+""")
+
+# Token dan biaya ada di baris asisten, atau di baris pelanggan bila giliran gagal.
+_COST_AND_LATENCY = text(f"""
+    SELECT coalesce(sum(tokens_in), 0) AS tokens_in,
+           coalesce(sum(tokens_out), 0) AS tokens_out,
+           coalesce(sum(cost_estimate), 0) AS cost_usd,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY first_text_ms)
+               FILTER (WHERE role = 'assistant') AS first_text_p50,
+           percentile_cont(0.95) WITHIN GROUP (ORDER BY first_text_ms)
+               FILTER (WHERE role = 'assistant') AS first_text_p95,
+           percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)
+               FILTER (WHERE role = 'assistant') AS turn_p95
+    FROM chatbot.messages
+    WHERE {_RANGE}
+""")
+
+# Jumlah item dari operasi `tambah` pada event keranjang_berubah yang terkirim.
+_ITEMS_BY_DAY = text(f"""
+    SELECT (m.created_at AT TIME ZONE :tz)::date AS day,
+           coalesce(sum((op ->> 'quantity')::int), 0) AS items
+    FROM chatbot.messages m
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(m.events) = 'array' THEN m.events ELSE '[]'::jsonb END
+    ) AS ev
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE
+            WHEN ev ->> 'event' = 'keranjang_berubah'
+                 AND jsonb_typeof(ev -> 'data' -> 'operasi') = 'array'
+            THEN ev -> 'data' -> 'operasi'
+            ELSE '[]'::jsonb
+        END
+    ) AS op
+    WHERE m.role = 'assistant' AND op ->> 'op' = 'tambah' AND {_M_RANGE}
+    GROUP BY 1
+""")
+
+_DAILY = text(f"""
+    SELECT (created_at AT TIME ZONE :tz)::date AS day,
+           count(*) FILTER (WHERE role = 'user') AS messages,
+           count(DISTINCT session_id) FILTER (WHERE role = 'user') AS conversations,
+           coalesce(sum(cost_estimate), 0) AS cost_usd
+    FROM chatbot.messages
+    WHERE {_RANGE}
+    GROUP BY 1
+    ORDER BY 1
+""")
+
+_HOURLY = text(f"""
+    SELECT extract(hour FROM created_at AT TIME ZONE :tz)::int AS hour, count(*) AS messages
+    FROM chatbot.messages
+    WHERE role = 'user' AND {_RANGE}
+    GROUP BY 1
+""")
+
+
+def _ms(value: float | None) -> int | None:
+    return None if value is None else round(value)
+
+
+async def aggregate(
+    engine: AsyncEngine, tenant_ids: list[str], timezone: str, start: datetime, end: datetime
+) -> dict:
+    """Agregat untuk satu tenant atau gabungan beberapa tenant dalam satu zona waktu."""
+    params = {'tenants': tenant_ids, 'start': start, 'end': end, 'tz': timezone}
+    async with engine.connect() as connection:
+        usage = (await connection.execute(_USAGE, params)).mappings().one()
+        cost = (await connection.execute(_COST_AND_LATENCY, params)).mappings().one()
+        items = {row.day: int(row.items) for row in await connection.execute(_ITEMS_BY_DAY, params)}
+        daily_rows = list(await connection.execute(_DAILY, params))
+        hourly_rows = list(await connection.execute(_HOURLY, params))
+
+    hourly = [0] * 24
+    for row in hourly_rows:
+        hourly[row.hour] = int(row.messages)
+    days = sorted({row.day for row in daily_rows} | set(items))
+    by_day = {row.day: row for row in daily_rows}
+    daily = [
+        {
+            'date': day.isoformat(),
+            'conversations': int(by_day[day].conversations) if day in by_day else 0,
+            'messages': int(by_day[day].messages) if day in by_day else 0,
+            'itemsAdded': items.get(day, 0),
+            'costUsd': float(by_day[day].cost_usd) if day in by_day else 0.0,
+        }
+        for day in days
+    ]
+    return {
+        'totals': {
+            'conversations': int(usage['conversations']),
+            'messages': int(usage['messages']),
+            'quickReplyMessages': int(usage['quick_reply_messages']),
+            'itemsAdded': sum(items.values()),
+            'failedTurns': int(usage['failed_turns']),
+            'abortedTurns': int(usage['aborted_turns']),
+            'firstTextP50Ms': _ms(cost['first_text_p50']),
+            'firstTextP95Ms': _ms(cost['first_text_p95']),
+            'turnP95Ms': _ms(cost['turn_p95']),
+            'tokensIn': int(cost['tokens_in']),
+            'tokensOut': int(cost['tokens_out']),
+            'costUsd': float(cost['cost_usd']),
+        },
+        'daily': daily,
+        'hourly': hourly,
+    }
+
+
+async def collect_metrics(engine: AsyncEngine, request: MetricsRequest) -> dict:
+    tenants = [
+        {
+            'tenantId': tenant.id,
+            **await aggregate(engine, [tenant.id], tenant.timezone, request.start, request.end),
+        }
+        for tenant in request.tenants
+    ]
+    combined = (
+        await aggregate(
+            engine,
+            [tenant.id for tenant in request.tenants],
+            request.tenants[0].timezone,
+            request.start,
+            request.end,
+        )
+        if request.combined
+        else None
+    )
+    return {
+        'from': request.start.isoformat(),
+        'to': request.end.isoformat(),
+        'tenants': tenants,
+        'combined': combined,
+    }

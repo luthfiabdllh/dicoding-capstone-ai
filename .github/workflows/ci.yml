@@ -102,3 +102,4 @@ jobs:
             cd /media/banyubening
             docker compose pull ai
             docker compose up ai -d --force-recreate
+            docker compose exec -t ai alembic upgrade head

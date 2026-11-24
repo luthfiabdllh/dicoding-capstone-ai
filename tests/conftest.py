@@ -10,8 +10,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from app.cart import CartLine, cart_line_id
-from app.catalog import Catalog, ChatContext
+from app.chatbot.cart import CartLine, cart_line_id
+from app.chatbot.catalog import Catalog, ChatContext
 
 FIXTURE = Path(__file__).parent.parent / 'evals' / 'fixtures' / 'context.mock.json'
 TENANT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

@@ -1,9 +1,9 @@
 import json
 import sys
 
-from app.cart import WorkingCart
-from app.catalog import Catalog
-from app.llm.fake import FakeLLM, Step
+from app.chatbot.cart import WorkingCart
+from app.chatbot.catalog import Catalog
+from app.chatbot.llm.fake import FakeLLM, Step
 from evals import check_scenarios
 from evals.runner import (
     GLOBAL_FORBIDDEN,

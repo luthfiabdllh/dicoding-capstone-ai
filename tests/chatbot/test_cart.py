@@ -1,6 +1,6 @@
 import pytest
 
-from app.cart import CartError, CartLine, WorkingCart, cart_line_id
+from app.chatbot.cart import CartError, CartLine, WorkingCart, cart_line_id
 from tests.conftest import choice_ids, line, menu
 
 

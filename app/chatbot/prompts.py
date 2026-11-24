@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import json
 
-from app.catalog import Catalog, OpeningStatus
-from app.restaurant_info import opening_status_text, restaurant_info_text
+from app.chatbot.catalog import Catalog, OpeningStatus
+from app.chatbot.restaurant_info import opening_status_text, restaurant_info_text
 
 RULES = """Kamu asisten pemesanan di restoran {restaurant}, melayani pelanggan di {table}.
 

@@ -1,8 +1,8 @@
 import json
 
-from app.catalog import Catalog, ChatContext, OpeningStatus, Tenant
-from app.prompts import system_prompt, turn_context
-from app.restaurant_info import opening_status_text, restaurant_info_text
+from app.chatbot.catalog import Catalog, ChatContext, OpeningStatus, Tenant
+from app.chatbot.prompts import system_prompt, turn_context
+from app.chatbot.restaurant_info import opening_status_text, restaurant_info_text
 from tests.conftest import FIXTURE
 
 

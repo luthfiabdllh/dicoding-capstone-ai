@@ -18,9 +18,9 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from app.config import Settings
-from app.llm.base import LLM
-from app.llm.openai_compatible import PROVIDERS, OpenAICompatibleLLM
+from app.chatbot.config import Settings
+from app.chatbot.llm.base import LLM
+from app.chatbot.llm.openai_compatible import PROVIDERS, OpenAICompatibleLLM
 from evals.runner import HERE, ScenarioResult, load_inputs, run_scenario
 
 DEFAULT_JUDGE_MODEL = 'gemini-2.5-pro'

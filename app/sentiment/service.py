@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import logging
 import time
 from collections.abc import Sequence
 
 import anyio
 
+from app.core.logging import configure_json_logger
 from app.sentiment.config import SentimentSettings
 from app.sentiment.loader import ArtifactError, ArtifactLoader, LoadedModel
 from app.sentiment.schemas import (
@@ -19,17 +19,7 @@ from app.sentiment.schemas import (
     SentimentLabel,
 )
 
-logger = logging.getLogger('sentiment')
-
-
-def _configure_logging() -> None:
-    if logger.handlers:
-        return
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('%(message)s'))
-    logger.addHandler(handler)
-    logger.setLevel(logging.INFO)
-    logger.propagate = False
+logger = configure_json_logger('sentiment')
 
 
 class ModelUnavailableError(Exception):
@@ -72,7 +62,6 @@ class SentimentRuntime:
         loader: ArtifactLoader | None = None,
         initial_model: LoadedModel | None = None,
     ):
-        _configure_logging()
         self.settings = settings
         self._loader = loader or ArtifactLoader(settings)
         self._loaded: LoadedModel | None = initial_model

@@ -1,7 +1,7 @@
 import pytest
 
-from app.text_filter import ToolTextFilter
-from app.tools import TOOL_ARGUMENTS, TOOLS
+from app.chatbot.text_filter import ToolTextFilter
+from app.chatbot.tools import TOOL_ARGUMENTS, TOOLS
 
 
 def run(text: str, size: int) -> tuple[str, int]:

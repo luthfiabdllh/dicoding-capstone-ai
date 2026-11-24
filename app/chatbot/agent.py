@@ -7,13 +7,13 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
-from app.cart import CartLine, WorkingCart
-from app.catalog import Catalog
-from app.llm.base import LLM, LLMError, TextDelta, ToolCalls, ToolStarted, Usage
-from app.prompts import system_prompt, turn_context
-from app.store import SessionState
-from app.text_filter import ToolTextFilter
-from app.tools import (
+from app.chatbot.cart import CartLine, WorkingCart
+from app.chatbot.catalog import Catalog
+from app.chatbot.llm.base import LLM, LLMError, TextDelta, ToolCalls, ToolStarted, Usage
+from app.chatbot.prompts import system_prompt, turn_context
+from app.chatbot.store import SessionState
+from app.chatbot.text_filter import ToolTextFilter
+from app.chatbot.tools import (
     MAX_QUICK_REPLIES,
     TOOL_ARGUMENTS,
     TOOL_STATUS,

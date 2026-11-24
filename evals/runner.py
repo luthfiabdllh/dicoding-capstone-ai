@@ -11,12 +11,12 @@ from pathlib import Path
 
 import yaml
 
-from app.agent import TurnMetrics, run_turn
-from app.cart import CartError, CartLine, WorkingCart, cart_line_id
-from app.catalog import Catalog, ChatContext
-from app.llm.base import LLM
-from app.store import SessionState
-from app.tools import TOOLS
+from app.chatbot.agent import TurnMetrics, run_turn
+from app.chatbot.cart import CartError, CartLine, WorkingCart, cart_line_id
+from app.chatbot.catalog import Catalog, ChatContext
+from app.chatbot.llm.base import LLM
+from app.chatbot.store import SessionState
+from app.chatbot.tools import TOOLS
 
 HERE = Path(__file__).parent
 MAX_LINE_QUANTITY = 20

@@ -5,7 +5,15 @@ from collections.abc import AsyncIterator
 import openai
 from openai import AsyncOpenAI
 
-from app.llm.base import LLMError, LLMEvent, TextDelta, ToolCall, ToolCalls, ToolStarted, Usage
+from app.chatbot.llm.base import (
+    LLMError,
+    LLMEvent,
+    TextDelta,
+    ToolCall,
+    ToolCalls,
+    ToolStarted,
+    Usage,
+)
 
 # Model bawaan hanya titik awal; periksa nama dan harga terbaru di halaman resmi saat uji.
 PROVIDERS = {

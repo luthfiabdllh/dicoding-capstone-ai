@@ -34,8 +34,14 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID, insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from app.auth import ChatAuthError, ChatClaims
-from app.store import STALE_TURN_SECONDS, SessionState, StoreError, TurnRecord, mask_personal_data
+from app.chatbot.auth import ChatAuthError, ChatClaims
+from app.chatbot.store import (
+    STALE_TURN_SECONDS,
+    SessionState,
+    StoreError,
+    TurnRecord,
+    mask_personal_data,
+)
 
 SCHEMA = 'chatbot'
 MAX_CONTENT = 4000  # sama dengan CHECK di migrasi 0001

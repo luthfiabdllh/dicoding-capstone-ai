@@ -1,25 +1,45 @@
 [project]
 name = "dicoding-capstone-ai"
-version = "0.1.0"
-description = "Layanan AI Tumbass: chatbot pemesanan (dan rekomendasi pada milestone berikutnya)"
+version = "0.2.0"
+description = "Layanan AI Tumbass (modular monolith: chatbot pemesanan & analisis sentimen)"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.163.1",
+    "pydantic>=2.14.3",
+    "pydantic-settings>=2.16.3",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.optional-dependencies]
+chatbot = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "httpx>=0.28.1",
+    "openai>=3.51.0",
+    "pyjwt[crypto]>=2.15.1",
+    "pyyaml>=6.0.3",
+    "sqlalchemy[asyncio]>=2.1.8",
+]
+sentiment = [
+    "boto3>=1.37.0",
+    "joblib>=1.4.2",
+    "numpy>=2.2.0",
+    "scikit-learn>=1.6.1,<2.0",
+    "scipy>=1.15.0",
+]
+all = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "boto3>=1.37.0",
-    "fastapi>=0.163.1",
     "httpx>=0.28.1",
     "joblib>=1.4.2",
     "numpy>=2.2.0",
     "openai>=3.51.0",
-    "pydantic>=2.14.3",
-    "pydantic-settings>=2.16.3",
     "pyjwt[crypto]>=2.15.1",
     "pyyaml>=6.0.3",
     "scikit-learn>=1.6.1,<2.0",
     "scipy>=1.15.0",
     "sqlalchemy[asyncio]>=2.1.8",
-    "uvicorn[standard]>=0.54.0",
 ]
 
 [dependency-groups]
@@ -43,7 +63,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 # Instruksi sistem ditulis sebagai prosa satu butir per baris.
-"app/prompts.py" = ["E501"]
+"app/chatbot/prompts.py" = ["E501"]
 
 [tool.ruff.format]
 quote-style = "single"

@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from app.auth import ChatClaims
+from app.chatbot.auth import ChatClaims
 
 _PHONE = re.compile(r'(?<!\d)(\+?\d[\d\s-]{7,}\d)(?!\d)')
 # Giliran `pending` lebih tua dari ini dianggap terputus (container mati di tengah giliran).

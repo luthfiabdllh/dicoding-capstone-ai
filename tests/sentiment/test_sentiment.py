@@ -11,8 +11,8 @@ import joblib
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
-from app.llm.fake import FakeLLM, Step
+from app.chatbot.config import Settings
+from app.chatbot.llm.fake import FakeLLM, Step
 from app.main import create_app
 from app.sentiment import (
     FEATURE_SCHEMA_VERSION,

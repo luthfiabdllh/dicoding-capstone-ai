@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.catalog import Catalog, MenuItem
+from app.chatbot.catalog import Catalog, MenuItem
 
 MAX_LINE_QUANTITY = 20
 MAX_LINES = 30

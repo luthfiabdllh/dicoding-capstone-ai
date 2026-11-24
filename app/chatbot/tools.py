@@ -12,10 +12,10 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
-from app.cart import CartError, WorkingCart
-from app.catalog import Catalog
-from app.restaurant_info import opening_status_text, restaurant_info_text
-from app.store import SessionState
+from app.chatbot.cart import CartError, WorkingCart
+from app.chatbot.catalog import Catalog
+from app.chatbot.restaurant_info import opening_status_text, restaurant_info_text
+from app.chatbot.store import SessionState
 
 MAX_CARDS = 5
 MAX_QUICK_REPLIES = 6

@@ -31,13 +31,13 @@ jobs:
           version: 0.13.8
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --frozen --extra all
 
       - name: Lint
-        run: uv run ruff check . && uv run ruff format --check .
+        run: uv run --extra all ruff check . && uv run --extra all ruff format --check .
 
       - name: Validate evaluation scenarios
-        run: uv run python evals/check_scenarios.py
+        run: uv run --extra all python evals/check_scenarios.py
 
       - name: Prepare chatbot role and schema
         env:
@@ -45,10 +45,10 @@ jobs:
         run: |
           psql -h localhost -U postgres -d tumbass_test -v ON_ERROR_STOP=1 \
             -v password="'test-pass'" -f deploy/postgres-role.sql
-          DATABASE_URL="$TEST_DATABASE_URL" uv run alembic upgrade head
+          DATABASE_URL="$TEST_DATABASE_URL" uv run --extra all alembic upgrade head
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run --extra all pytest
   
   build-and-push:
     runs-on: ubuntu-latest

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from app.config import Settings
-from app.llm.base import LLM
-from app.llm.fake import FakeLLM, Step
-from app.llm.openai_compatible import OpenAICompatibleLLM
+from app.chatbot.config import Settings
+from app.chatbot.llm.base import LLM
+from app.chatbot.llm.fake import FakeLLM, Step
+from app.chatbot.llm.openai_compatible import OpenAICompatibleLLM
 
 
 def create_llm(settings: Settings) -> LLM:

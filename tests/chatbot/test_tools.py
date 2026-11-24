@@ -1,9 +1,9 @@
 import json
 
-from app.cart import WorkingCart
-from app.catalog import Catalog
-from app.store import SessionState
-from app.tools import TurnState, execute_tool, tool_definitions
+from app.chatbot.cart import WorkingCart
+from app.chatbot.catalog import Catalog
+from app.chatbot.store import SessionState
+from app.chatbot.tools import TurnState, execute_tool, tool_definitions
 from tests.conftest import line, load_context, menu
 
 

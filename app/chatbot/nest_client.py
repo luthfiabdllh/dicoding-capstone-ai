@@ -7,8 +7,8 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
-from app.auth import ChatAuthError, ChatClaims
-from app.catalog import ChatContext
+from app.chatbot.auth import ChatAuthError, ChatClaims
+from app.chatbot.catalog import ChatContext
 
 CONTEXT_PATH = '/api/v1/internal/chatbot/context'
 

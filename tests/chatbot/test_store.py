@@ -8,8 +8,8 @@ import uuid
 import pytest
 from sqlalchemy import select, text, update
 
-from app.auth import ChatAuthError, ChatClaims
-from app.store import InMemorySessionStore, SessionState, TurnRecord
+from app.chatbot.auth import ChatAuthError, ChatClaims
+from app.chatbot.store import InMemorySessionStore, SessionState, TurnRecord
 from tests.conftest import TABLE_ID, TENANT_ID
 
 DATABASE_URL = os.environ.get('TEST_DATABASE_URL', '')
@@ -27,7 +27,7 @@ def completed(message_id: str, session: SessionState, reply: str, cards=None) ->
 
 
 async def clean_engine():
-    from app.db import create_engine
+    from app.chatbot.db import create_engine
 
     engine = create_engine(DATABASE_URL)
     async with engine.begin() as connection:
@@ -47,7 +47,7 @@ async def store(request):
     if request.param == 'memori':
         yield InMemorySessionStore()
         return
-    from app.db import PostgresSessionStore
+    from app.chatbot.db import PostgresSessionStore
 
     engine = await clean_engine()
     yield PostgresSessionStore(engine)
@@ -125,7 +125,7 @@ async def test_sessions_are_scoped_to_the_tenant_in_the_token(store):
 
 @needs_postgres
 async def test_postgres_rejects_a_session_id_reused_by_another_tenant(engine):
-    from app.db import PostgresSessionStore
+    from app.chatbot.db import PostgresSessionStore
 
     store = PostgresSessionStore(engine)
     session_id = str(uuid.uuid4())
@@ -139,7 +139,7 @@ async def test_postgres_rejects_a_session_id_reused_by_another_tenant(engine):
 
 @needs_postgres
 async def test_postgres_stale_turns_purge_masking_and_failed_usage(engine):
-    from app.db import PostgresSessionStore, messages, sessions
+    from app.chatbot.db import PostgresSessionStore, messages, sessions
 
     store = PostgresSessionStore(engine)
     me = claims()
@@ -179,7 +179,7 @@ async def test_postgres_stale_turns_purge_masking_and_failed_usage(engine):
 async def test_postgres_keeps_accepting_turns_after_statements_are_cached(engine):
     # Regresi: ON CONFLICT dengan predikat ber-parameter gagal mulai eksekusi ke-6
     # di satu koneksi, saat Postgres beralih ke generic plan.
-    from app.db import PostgresSessionStore
+    from app.chatbot.db import PostgresSessionStore
 
     store = PostgresSessionStore(engine)
     session_claims = claims()

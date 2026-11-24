@@ -6,7 +6,7 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
-from app.llm.base import LLMEvent, TextDelta, ToolCall, ToolCalls, ToolStarted, Usage
+from app.chatbot.llm.base import LLMEvent, TextDelta, ToolCall, ToolCalls, ToolStarted, Usage
 
 
 @dataclass

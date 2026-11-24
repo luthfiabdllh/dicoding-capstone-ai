@@ -10,10 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.config import Settings
-from app.llm.fake import FakeLLM
+from app.chatbot.config import Settings
+from app.chatbot.llm.fake import FakeLLM
+from app.chatbot.metrics import MetricsRequest, collect_metrics
 from app.main import create_app
-from app.metrics import MetricsRequest, collect_metrics
 from tests.conftest import PUBLIC_KEY, TABLE_ID, TENANT_ID
 
 DATABASE_URL = os.environ.get('TEST_DATABASE_URL', '')
@@ -88,7 +88,7 @@ def test_needs_postgres_storage():
 
 @pytest.fixture
 async def pg_engine():
-    from app.db import create_engine
+    from app.chatbot.db import create_engine
 
     engine = create_engine(DATABASE_URL)
     async with engine.begin() as connection:

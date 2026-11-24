@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.core.security import safe_token_equal
 from app.sentiment.config import SentimentSettings
 from app.sentiment.loader import ArtifactError
 from app.sentiment.schemas import (
@@ -19,19 +17,13 @@ from app.sentiment.schemas import (
 from app.sentiment.service import ModelUnavailableError, SentimentRuntime
 
 
-def _safe_equal(left: str, right: str) -> bool:
-    left_digest = hashlib.sha256(left.encode('utf-8')).digest()
-    right_digest = hashlib.sha256(right.encode('utf-8')).digest()
-    return hmac.compare_digest(left_digest, right_digest)
-
-
 def create_sentiment_router(runtime: SentimentRuntime, settings: SentimentSettings) -> APIRouter:
     router = APIRouter(prefix='/v1/internal/sentiment', tags=['sentiment'])
 
     def verify_service_token(request: Request) -> None:
         expected = settings.effective_service_token
         provided = request.headers.get('x-service-token', '')
-        if not expected or not provided or not _safe_equal(provided, expected):
+        if not expected or not provided or not safe_token_equal(provided, expected):
             raise HTTPException(
                 status_code=401,
                 detail={'kode': 'UNAUTHORIZED', 'pesan': 'Token layanan tidak valid.'},

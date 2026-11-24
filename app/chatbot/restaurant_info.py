@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from app.catalog import OpeningSession, OpeningStatus, Tenant
+from app.chatbot.catalog import OpeningSession, OpeningStatus, Tenant
 
 DAYS = [
     ('mon', 'Senin'),

@@ -1,7 +1,7 @@
-from app.agent import FALLBACK_TEXT, TurnMetrics, run_turn
-from app.llm.base import LLMError
-from app.llm.fake import FakeLLM, Step
-from app.store import SessionState
+from app.chatbot.agent import FALLBACK_TEXT, TurnMetrics, run_turn
+from app.chatbot.llm.base import LLMError
+from app.chatbot.llm.fake import FakeLLM, Step
+from app.chatbot.store import SessionState
 from tests.conftest import choice_ids, line, menu
 
 

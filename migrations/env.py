@@ -3,8 +3,8 @@ import asyncio
 from alembic import context
 from sqlalchemy import text
 
-from app.config import Settings
-from app.db import SCHEMA, create_engine, metadata
+from app.chatbot.config import Settings
+from app.chatbot.db import SCHEMA, create_engine, metadata
 
 VERSION_TABLE = 'alembic_version'
 

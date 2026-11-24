@@ -1,6 +1,6 @@
 import pytest
 
-from app.auth import ChatAuthError, verify_chat_token
+from app.chatbot.auth import ChatAuthError, verify_chat_token
 from tests.conftest import OTHER_PRIVATE_KEY, PUBLIC_KEY, TABLE_ID, TENANT_ID, mint_token
 
 

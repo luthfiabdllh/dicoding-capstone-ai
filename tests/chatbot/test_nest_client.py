@@ -3,8 +3,8 @@ import json
 import httpx
 import pytest
 
-from app.auth import ChatAuthError, ChatClaims
-from app.nest_client import CONTEXT_PATH, NestContextProvider, UpstreamError
+from app.chatbot.auth import ChatAuthError, ChatClaims
+from app.chatbot.nest_client import CONTEXT_PATH, NestContextProvider, UpstreamError
 from tests.conftest import FIXTURE, TABLE_ID, TENANT_ID
 
 CLAIMS = ChatClaims(

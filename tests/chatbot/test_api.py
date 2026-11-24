@@ -5,11 +5,11 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth import ChatAuthError, verify_chat_token
-from app.config import Settings
-from app.llm.fake import FakeLLM, Step
+from app.chatbot.auth import ChatAuthError, verify_chat_token
+from app.chatbot.config import Settings
+from app.chatbot.llm.fake import FakeLLM, Step
+from app.chatbot.nest_client import UpstreamError
 from app.main import create_app
-from app.nest_client import UpstreamError
 from tests.conftest import PUBLIC_KEY, load_context, mint_token
 
 

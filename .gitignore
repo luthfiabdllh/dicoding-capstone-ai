@@ -7,3 +7,5 @@ __pycache__/
 .env.local
 # Hasil evaluasi berisi transkrip; simpan yang dipakai untuk laporan secara sengaja.
 evals/results/
+# Artefak model sentimen lokal (produksi diunggah ke S3).
+artifacts/

@@ -28,6 +28,12 @@ from app.llm.base import LLM
 from app.llm.factory import create_llm
 from app.metrics import MetricsRequest, collect_metrics
 from app.nest_client import ContextProvider, NestContextProvider, UpstreamError
+from app.sentiment import (
+    SentimentRuntime,
+    SentimentSettings,
+    create_sentiment_router,
+    get_sentiment_settings,
+)
 from app.store import InMemorySessionStore, SessionStore, StoreError, TurnRecord
 
 HEARTBEAT_SECONDS = 15.0
@@ -63,8 +69,18 @@ def create_app(
     llm: LLM | None = None,
     context_provider: ContextProvider | None = None,
     store: SessionStore | None = None,
+    sentiment_settings: SentimentSettings | None = None,
+    sentiment_runtime: SentimentRuntime | None = None,
 ) -> FastAPI:
+    explicit_settings = settings is not None
     settings = settings or get_settings()
+    if sentiment_settings is None:
+        sentiment_settings = (
+            SentimentSettings(_env_file=None, chatbot_service_token=settings.chatbot_service_token)
+            if explicit_settings
+            else get_sentiment_settings()
+        )
+    sentiment = sentiment_runtime or SentimentRuntime(sentiment_settings)
     _configure_logging()
     resources: dict = {'llm': llm, 'context': context_provider, 'store': store}
 
@@ -88,6 +104,8 @@ def create_app(
                 logger.warning('DATABASE_URL kosong: riwayat chat disimpan di memori proses.')
                 resources['store'] = InMemorySessionStore()
         app.state.store = resources['store']
+        app.state.sentiment_runtime = sentiment
+        await sentiment.startup()
         purge = asyncio.create_task(_purge_forever(resources['store'], settings))
         yield
         purge.cancel()
@@ -142,7 +160,15 @@ def create_app(
 
     @app.get('/health')
     async def health() -> dict:
-        return {'status': 'ok', 'version': app.version}
+        sentiment_status = sentiment.health()
+        return {
+            'status': 'ok',
+            'version': app.version,
+            'sentiment_ready': sentiment_status.ready,
+            'sentiment_model_version': sentiment_status.modelVersion,
+        }
+
+    app.include_router(create_sentiment_router(sentiment, sentiment_settings))
 
     @app.get('/v1/chat/history')
     async def history(request: Request) -> dict:

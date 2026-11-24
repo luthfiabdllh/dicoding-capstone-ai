@@ -41,11 +41,23 @@ def main() -> int:
         description='Verifikasi dan unggah artefak model sentimen ke S3.'
     )
     parser.add_argument('--artifact-dir', type=Path, required=True)
+    parser.add_argument('--env-file', type=Path, default=None)
     parser.add_argument('--s3-prefix', default='sentiment/models')
     parser.add_argument('--latest-key', default='sentiment/models/latest.json')
     parser.add_argument('--no-update-latest', action='store_true')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
+
+    if args.env_file is not None and args.env_file.is_file():
+        for raw_line in args.env_file.read_text(encoding='utf-8').splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, val = line.split('=', 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key and val and key not in os.environ:
+                os.environ[key] = val
 
     manifest_path = args.artifact_dir / 'manifest.json'
     model_path = args.artifact_dir / 'model.joblib'

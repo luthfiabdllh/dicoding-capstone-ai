@@ -120,3 +120,26 @@ class OpenAICompatibleLLM:
         return response.choices[0].message.content or '{}', Usage(
             usage.prompt_tokens if usage else 0, usage.completion_tokens if usage else 0
         )
+
+    async def ping(self) -> dict:
+        import time
+
+        started_at = time.perf_counter()
+        try:
+            await self.client.models.list()
+            elapsed_ms = round((time.perf_counter() - started_at) * 1000)
+            return {
+                'status': 'up',
+                'latency_ms': elapsed_ms,
+                'provider': self.provider,
+                'model': self.model,
+            }
+        except Exception as error:
+            elapsed_ms = round((time.perf_counter() - started_at) * 1000)
+            return {
+                'status': 'down',
+                'latency_ms': elapsed_ms,
+                'provider': self.provider,
+                'model': self.model,
+                'error': str(error),
+            }

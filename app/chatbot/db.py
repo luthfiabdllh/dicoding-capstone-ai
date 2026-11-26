@@ -108,8 +108,14 @@ def create_engine(url: str) -> AsyncEngine:
     return create_async_engine(
         async_database_url(url),
         pool_size=5,
+        max_overflow=2,
         pool_pre_ping=True,
-        connect_args={'server_settings': {'application_name': 'tumbass-chatbot'}},
+        pool_recycle=300,
+        connect_args={
+            'server_settings': {'application_name': 'tumbass-chatbot'},
+            'statement_cache_size': 0,
+            'prepared_statement_cache_size': 0,
+        },
     )
 
 

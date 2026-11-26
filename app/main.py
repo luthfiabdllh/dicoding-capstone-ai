@@ -78,12 +78,18 @@ def create_app(
     @app.get('/health')
     async def health() -> dict:
         sentiment_status = sentiment.health()
+        backend_probe = await chatbot.check_backend_latency()
+        llm_probe = await chatbot.check_llm_latency()
         return {
             'status': 'ok',
             'version': app.version,
             'chatbot_enabled': settings.chatbot_enabled,
             'sentiment_ready': sentiment_status.ready,
             'sentiment_model_version': sentiment_status.modelVersion,
+            'backend_latency_ms': backend_probe.get('latency_ms'),
+            'deepseek_latency_ms': llm_probe.get('latency_ms'),
+            'backend': backend_probe,
+            'deepseek': llm_probe,
         }
 
     app.include_router(create_chatbot_router(chatbot, settings))

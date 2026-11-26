@@ -48,3 +48,6 @@ class FakeLLM:
     async def complete_json(self, messages: list[dict], max_tokens: int) -> tuple[str, Usage]:
         self.calls.append(messages)
         return self.json_reply, Usage(input_tokens=100, output_tokens=20)
+
+    async def ping(self) -> dict:
+        return {'status': 'up', 'latency_ms': 1, 'provider': 'fake', 'model': self.model}

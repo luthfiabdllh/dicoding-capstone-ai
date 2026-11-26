@@ -70,6 +70,37 @@ class ChatbotRuntime:
             await self._engine.dispose()
             self._engine = None
 
+    async def check_backend_latency(self) -> dict:
+        import time
+
+        nest_url = self.settings.nest_url.rstrip('/')
+        if not nest_url:
+            return {'status': 'disabled'}
+
+        started_at = time.perf_counter()
+        try:
+            client = self._client
+            if client is None or client.is_closed:
+                async with httpx.AsyncClient(timeout=2.0) as temp_client:
+                    res = await temp_client.get(f'{nest_url}/api/v1/health/ping')
+            else:
+                res = await client.get('/api/v1/health/ping', timeout=2.0)
+            elapsed_ms = round((time.perf_counter() - started_at) * 1000)
+            if res.is_success:
+                return {'status': 'up', 'latency_ms': elapsed_ms}
+            return {'status': 'down', 'latency_ms': elapsed_ms, 'error': f'HTTP_{res.status_code}'}
+        except Exception as error:
+            elapsed_ms = round((time.perf_counter() - started_at) * 1000)
+            return {'status': 'down', 'latency_ms': elapsed_ms, 'error': str(error)}
+
+    async def check_llm_latency(self) -> dict:
+        if self.llm is None or not hasattr(self.llm, 'ping'):
+            return {'status': 'disabled'}
+        try:
+            return await self.llm.ping()
+        except Exception as error:
+            return {'status': 'down', 'error': str(error)}
+
 
 async def _purge_forever(store: SessionStore, settings: Settings) -> None:
     """Hapus riwayat lebih tua dari masa simpan (kontrak 5.5), sekali saat start lalu berkala."""

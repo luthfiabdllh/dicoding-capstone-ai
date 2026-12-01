@@ -14,13 +14,15 @@ import asyncio
 import json
 import statistics
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
 from app.chatbot.config import Settings
+from app.chatbot.intent_service import IntentLabeler
 from app.chatbot.llm.base import LLM
 from app.chatbot.llm.openai_compatible import PROVIDERS, OpenAICompatibleLLM
+from evals.intent_check import load_expected, score
 from evals.runner import HERE, ScenarioResult, load_inputs, run_scenario
 
 DEFAULT_JUDGE_MODEL = 'gemini-2.5-pro'
@@ -48,6 +50,11 @@ async def main() -> int:
     parser.add_argument('--max-retries', type=int, default=1, help='coba ulang per panggilan')
     parser.add_argument('--price-in', type=float, default=0.0, help='USD per 1 juta token input')
     parser.add_argument('--price-out', type=float, default=0.0, help='USD per 1 juta token output')
+    parser.add_argument(
+        '--no-intent',
+        action='store_true',
+        help='lewati gerbang label intent (aturan tool + model INTENT_MODEL_PATH + LLM)',
+    )
     args = parser.parse_args()
 
     settings = Settings()
@@ -57,6 +64,12 @@ async def main() -> int:
         if args.no_judge
         else build_llm(args.judge_provider, args.judge_model, settings, args.max_retries)
     )
+    labeler = None
+    if not args.no_intent:
+        # Pelabel memakai LLM yang sama dengan agen, seperti di produksi; sampel acak dimatikan.
+        settings.intent_review_sample_rate = 0.0
+        labeler = IntentLabeler(settings, llm)
+        await labeler.startup()
     scenarios, context = load_inputs(args.scenarios, args.context)
     if args.only:
         wanted = set(args.only.split(','))
@@ -73,6 +86,7 @@ async def main() -> int:
                 judge,
                 max_steps=settings.max_tool_steps,
                 max_output_tokens=settings.max_output_tokens,
+                labeler=labeler,
             )
             print(f'{"LULUS" if result.passed else "GAGAL"} {result.id} ({result.category})')
             return result
@@ -82,6 +96,8 @@ async def main() -> int:
     elapsed = time.perf_counter() - started
 
     report = summarize(results, args, llm.model, elapsed)
+    if labeler is not None:
+        report['intent'] = intent_report(results, labeler)
     stem = f'{datetime.now():%Y%m%d-%H%M%S}-{args.provider}-{llm.model.replace("/", "_")}'
     output = HERE / 'results'
     output.mkdir(exist_ok=True)
@@ -91,7 +107,33 @@ async def main() -> int:
         f'\nLulus {report["ringkasan"]["lulus"]}/{report["ringkasan"]["total"]} '
         f'({report["ringkasan"]["persen_lulus"]}%). Laporan: evals/results/{stem}.md'
     )
+    intent = report.get('intent')
+    if intent and intent['dinilai']:
+        print(
+            f'Intent: akurasi {intent["akurasi"]}, recall keluhan {intent["recall_keluhan"]} '
+            f'pada {intent["dinilai"]} giliran ({intent["sumber_label"]}) -> '
+            f'{"LULUS" if intent["lulus"] else "GAGAL"}'
+        )
+        if not intent['lulus']:
+            return 1
     return 0
+
+
+def intent_report(results: list[ScenarioResult], labeler: IntentLabeler) -> dict:
+    expected, source = load_expected()
+    predictions = {
+        f'{result.id}.{number}': turn.intent.intent if turn.intent else None
+        for result in results
+        for number, turn in enumerate(result.turns, start=1)
+    }
+    sources = Counter(
+        turn.intent.source for result in results for turn in result.turns if turn.intent
+    )
+    return {
+        **score(predictions, expected, source),
+        'per_sumber': dict(sources),
+        'model': labeler.health()['model_version'],
+    }
 
 
 def percentile(values: list[float], fraction: float) -> float:
@@ -177,6 +219,23 @@ def to_markdown(report: dict) -> str:
         '| Kategori | Lulus |',
         '|---|---|',
         *[f'| {name} | {v["lulus"]}/{v["total"]} |' for name, v in report['per_kategori'].items()],
+        '',
+    ]
+    intent = report.get('intent')
+    if intent and intent.get('dinilai'):
+        lines += [
+            '',
+            f'## Label intent ({"lulus" if intent["lulus"] else "GAGAL"})',
+            '',
+            f'- Akurasi {intent["akurasi"]} pada {intent["dinilai"]} giliran, recall keluhan '
+            f'{intent["recall_keluhan"]}; label benar: {intent["sumber_label"]}',
+            f'- Sumber label: {intent["per_sumber"]}; model: {intent["model"] or "tidak dimuat"}',
+            *[
+                f'- {item["giliran"]}: benar {item["benar"]}, prediksi {item["prediksi"]}'
+                for item in intent['salah']
+            ],
+        ]
+    lines += [
         '',
         '## Skenario gagal',
         '',

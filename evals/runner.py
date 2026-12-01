@@ -14,6 +14,8 @@ import yaml
 from app.chatbot.agent import TurnMetrics, run_turn
 from app.chatbot.cart import CartError, CartLine, WorkingCart, cart_line_id
 from app.chatbot.catalog import Catalog, ChatContext
+from app.chatbot.intent import IntentResult
+from app.chatbot.intent_service import IntentLabeler
 from app.chatbot.llm.base import LLM
 from app.chatbot.store import SessionState
 from app.chatbot.tools import TOOLS
@@ -37,6 +39,8 @@ class TurnRecord:
     text: str
     events: list[dict]
     metrics: TurnMetrics
+    # Label intent alur produksi untuk giliran ini (None bila pelabel tidak dipakai).
+    intent: IntentResult | None = None
 
 
 @dataclass
@@ -246,6 +250,7 @@ async def run_scenario(
     *,
     max_steps: int = 6,
     max_output_tokens: int = 2000,
+    labeler: IntentLabeler | None = None,
 ) -> ScenarioResult:
     context = ChatContext.model_validate(deep_merge(base_context, scenario.get('konteks', {})))
     catalog = Catalog(context)
@@ -278,8 +283,17 @@ async def run_scenario(
             )
         ]
         text = ''.join(item['data']['delta'] for item in events if item['event'] == 'teks')
+        intent = None
+        if labeler is not None:
+            previous = result.turns[-1].text if result.turns else ''
+            menu_names = tuple(item.name for item in catalog.ordered())
+            intent = await labeler.label(
+                list(metrics.tools), previous, turn['pengguna'], menu_names, text
+            )
         result.turns.append(
-            TurnRecord(turn['pengguna'], turn.get('aksi_ui', []), text.strip(), events, metrics)
+            TurnRecord(
+                turn['pengguna'], turn.get('aksi_ui', []), text.strip(), events, metrics, intent
+            )
         )
         for item in events:
             if item['event'] == 'keranjang_berubah':

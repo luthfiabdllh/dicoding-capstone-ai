@@ -255,6 +255,11 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
                             previous_reply,
                             message,
                             tuple(item.name for item in catalog.ordered()),
+                            ''.join(
+                                item['data']['delta']
+                                for item in recorded
+                                if item['event'] == 'teks'
+                            ),
                         )
                     )
 
@@ -293,13 +298,14 @@ async def _label_intent(
     previous: str,
     message: str,
     menu_names: tuple[str, ...],
+    reply: str,
 ) -> None:
     """Label intent setelah giliran; galat apa pun hanya dicatat, tidak memengaruhi chat."""
     assert runtime.intent is not None and runtime.store is not None
     settings = runtime.settings
     try:
         with anyio.fail_after(settings.intent_timeout_seconds):
-            result = await runtime.intent.label(tools, previous, message, menu_names)
+            result = await runtime.intent.label(tools, previous, message, menu_names, reply)
             if result is None:
                 logger.info(json.dumps({'msg': 'chat_intent', 'intent': None}))
                 return
@@ -337,6 +343,9 @@ async def _label_intent(
                 'tokens_in': result.tokens_in,
                 'tokens_out': result.tokens_out,
                 'review': result.review_reason,
+                'secondary': list(result.secondary),
+                'topic': result.topic,
+                'unanswered': result.unanswered,
             }
         )
     )

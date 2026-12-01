@@ -37,7 +37,7 @@ from app.chatbot.intent import (  # noqa: E402
     DS_LABEL,
     INTENT_VERSION,
     LABELS,
-    intent_from_tools,
+    intents_from_tools,
 )
 from app.chatbot.intent_features import (  # noqa: E402
     FEATURE_SCHEMA_VERSION,
@@ -291,7 +291,13 @@ def tool_rule_labels(results_path: Path, test: list[dict]) -> list[str | None]:
         for item in results['skenario']
         for index, turn in enumerate(item['transkrip'], start=1)
     }
-    return [intent_from_tools(tools[row['id']]) if row['id'] in tools else None for row in test]
+    # Sama dengan produksi: tool pencarian (WEAK_TOOLS) tidak menentukan label.
+    return [
+        next(iter(intents_from_tools(tools[row['id']], strong_only=True)), None)
+        if row['id'] in tools
+        else None
+        for row in test
+    ]
 
 
 def pipeline_scores(truth: np.ndarray, predicted: np.ndarray, **extra) -> dict:

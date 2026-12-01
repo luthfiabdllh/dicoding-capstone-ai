@@ -322,7 +322,18 @@ async def test_postgres_stores_intent_queue_limit_and_metrics(pg_store):
     await pg_store.set_intent(claims, ids[0], hard, review)
     # Batas harian per tenant: contoh kedua tidak masuk antrean, label tetap tersimpan.
     await pg_store.set_intent(claims, ids[1], hard, review)
-    await pg_store.set_intent(claims, ids[2], IntentResult('pemesanan', 'model', 0.95))
+    await pg_store.set_intent(
+        claims,
+        ids[2],
+        IntentResult(
+            'pemesanan',
+            'model',
+            0.95,
+            secondary=('info_resto', 'tanya_menu'),
+            topic='wifi',
+            unanswered=True,
+        ),
+    )
 
     async with pg_store.engine.connect() as connection:
         queue = (await connection.execute(text('SELECT * FROM chatbot.intent_review_queue'))).all()
@@ -349,9 +360,21 @@ async def test_postgres_stores_intent_queue_limit_and_metrics(pg_store):
             'from': (now - timedelta(hours=1)).isoformat(),
             'to': (now + timedelta(hours=1)).isoformat(),
             'tenants': [{'id': TENANT_ID, 'timezone': 'Asia/Jakarta'}],
+            'includeSessions': True,
         }
     )
     intents = (await collect_metrics(pg_store.engine, request))['tenants'][0]['intents']
+    # Label kedua ikut dihitung; topik info dan pertanyaan tak terjawab per topik.
+    assert intents['byIntentAny']['info_resto'] == 1
+    assert intents['byIntentAny']['pemesanan'] == 1
+    assert intents['byIntentAny']['keluhan'] == 2
+    assert intents['infoTopics']['wifi'] == 1
+    assert intents['unanswered'] == {'total': 1, 'byKey': {'wifi': 1}}
+    assert intents['menuQuestionSessions'] == {
+        'count': 1,
+        'truncated': False,
+        'sessionIds': [claims.session_id],
+    }
     assert intents['byIntent']['keluhan'] == 2
     assert intents['byIntent']['pemesanan'] == 1
     assert intents['byIntent']['belum_berlabel'] == 0

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -23,9 +23,12 @@ from app.chatbot.intent import (
     LABELS,
     Intent,
     IntentResult,
-    intent_from_tools,
+    info_topic,
+    intents_from_tools,
+    is_unanswered,
     llm_messages,
     parse_llm_intent,
+    parse_llm_secondary,
 )
 from app.chatbot.llm.base import LLM, LLMError
 from app.core.artifacts import (
@@ -189,20 +192,52 @@ class IntentLabeler:
         best = int(probabilities.argmax())
         return str(loaded.model.classes_[best]), float(probabilities[best])
 
-    async def _ask_llm(self, previous: str, message: str) -> tuple[Intent | None, int, int]:
+    async def _ask_llm(
+        self, previous: str, message: str
+    ) -> tuple[Intent | None, tuple[Intent, ...], int, int]:
         assert self.llm is not None
         raw, usage = await self.llm.complete_json(llm_messages(previous, message), LLM_MAX_TOKENS)
-        return parse_llm_intent(raw), usage.input_tokens, usage.output_tokens
+        intent = parse_llm_intent(raw)
+        secondary = parse_llm_secondary(raw, intent) if intent else ()
+        return intent, secondary, usage.input_tokens, usage.output_tokens
 
     async def label(
+        self,
+        tools: list[str],
+        previous: str,
+        message: str,
+        menu_names: tuple[str, ...],
+        reply: str = '',
+    ) -> IntentResult | None:
+        """Label satu pesan pelanggan beserta label kedua, topik info, dan tanda tak terjawab."""
+        result = await self._label(tools, previous, message, menu_names)
+        if result is None:
+            return None
+        labels = (result.intent, *result.secondary)
+        return replace(
+            result,
+            topic=info_topic(message) if 'info_resto' in labels else None,
+            unanswered=is_unanswered(reply),
+        )
+
+    async def _label(
         self, tools: list[str], previous: str, message: str, menu_names: tuple[str, ...]
     ) -> IntentResult | None:
-        """Label satu pesan pelanggan; None bila tidak ada sumber yang bisa melabeli."""
         sampled = 'acak' if self._rng.random() < self.settings.intent_review_sample_rate else None
-        rule = intent_from_tools(tools)
-        if rule is not None:
-            return IntentResult(rule, 'aturan', 1.0, review_reason=sampled)
+        rules = intents_from_tools(tools, strong_only=True)
+        hints = intents_from_tools(tools)
+        if rules:
+            others = tuple(label for label in hints if label != rules[0])
+            return IntentResult(rules[0], 'aturan', 1.0, review_reason=sampled, secondary=others)
+        result = await self._predict_or_ask(previous, message, menu_names, sampled)
+        if result is None and hints:
+            # Tanpa model dan LLM: pakai tool pencarian sebagai cadangan.
+            return IntentResult(hints[0], 'aturan', None, review_reason=sampled)
+        return result
 
+    async def _predict_or_ask(
+        self, previous: str, message: str, menu_names: tuple[str, ...], sampled: str | None
+    ) -> IntentResult | None:
         loaded, threshold = self._loaded, self.threshold
         model_intent = model_confidence = None
         version = loaded.manifest.model_version if loaded else None
@@ -223,10 +258,12 @@ class IntentLabeler:
 
         if self.settings.intent_llm_fallback and self.llm is not None:
             try:
-                llm_intent, tokens_in, tokens_out = await self._ask_llm(previous, message)
+                llm_intent, secondary, tokens_in, tokens_out = await self._ask_llm(
+                    previous, message
+                )
             except LLMError as error:
                 logger.warning(json.dumps({'msg': 'intent_llm_failed', 'error': str(error)}))
-                llm_intent, tokens_in, tokens_out = None, 0, 0
+                llm_intent, secondary, tokens_in, tokens_out = None, (), 0, 0
             cost = (
                 tokens_in * self.settings.llm_price_input_per_mtok
                 + tokens_out * self.settings.llm_price_output_per_mtok
@@ -244,6 +281,7 @@ class IntentLabeler:
                     tokens_out,
                     cost,
                     review_reason='sulit',
+                    secondary=secondary,
                 )
         else:
             tokens_in = tokens_out = 0

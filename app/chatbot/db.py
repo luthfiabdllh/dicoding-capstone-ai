@@ -31,7 +31,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy import text as sql_text
-from sqlalchemy.dialects.postgresql import JSONB, UUID, insert
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID, insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -93,6 +93,9 @@ messages = Table(
     Column('intent_tokens_in', Integer, nullable=False, server_default='0'),
     Column('intent_tokens_out', Integer, nullable=False, server_default='0'),
     Column('intent_cost_estimate', Numeric(12, 6), nullable=False, server_default='0'),
+    Column('intent_secondary', ARRAY(Text), nullable=False, server_default='{}'),
+    Column('intent_topic', Text),
+    Column('intent_unanswered', Boolean, nullable=False, server_default='false'),
     Column('created_at', DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
@@ -355,6 +358,9 @@ class PostgresSessionStore:
                     intent_tokens_in=result.tokens_in,
                     intent_tokens_out=result.tokens_out,
                     intent_cost_estimate=result.cost_usd,
+                    intent_secondary=list(result.secondary),
+                    intent_topic=result.topic,
+                    intent_unanswered=result.unanswered,
                 )
             )
             if updated.rowcount == 0 or review is None:

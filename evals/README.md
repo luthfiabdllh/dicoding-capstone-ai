@@ -82,3 +82,12 @@ Sebuah skenario lulus bila semua pemeriksaan deterministik lulus dan LLM penilai
 1. Ambil konteks asli dari Nest: `GET /api/v1/internal/chatbot/context` dengan `X-Service-Token` dan token sesi meja mana pun. Simpan sebagai `fixtures/context.json`.
 2. Sesuaikan nama menu dan opsi di `scenarios.yaml` dengan menu asli. Pertahankan jenis kasusnya (opsi wajib, menu habis, nama ambigu, dan seterusnya). Kalau menu asli tidak punya kasus tertentu, tandai sebagai menu habis di fixture tersendiri atau hapus skenarionya dengan alasan yang dicatat.
 3. Jalankan `python evals/check_scenarios.py evals/scenarios.yaml evals/fixtures/context.json` sampai tidak ada masalah.
+
+## Gerbang label intent
+
+`run_evals` juga melabeli setiap giliran dengan alur produksi (aturan tool → model `INTENT_MODEL_PATH` → LLM yang sama dengan agen) dan membandingkannya dengan `data/intent/uji.csv` (`label_final` tim DS bila lengkap, selain itu `label_draf`). Hanya giliran yang ada di set uji yang dinilai (E01-E56). Akurasi < 90% atau recall `keluhan` < 90% membuat proses keluar dengan kode 1; hasilnya ada di bagian "Label intent" laporan. Lewati dengan `--no-intent`.
+
+```bash
+INTENT_MODEL_PATH=artifacts/intent-v1.1.0 .venv/bin/python -m evals.run_evals --provider deepseek --no-judge
+```
+

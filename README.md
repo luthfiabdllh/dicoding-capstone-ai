@@ -95,7 +95,7 @@ Setiap pesan pelanggan diberi label intent untuk dasbor (`kontrak-chatbot.md` 5.
 
 - Lokal: `INTENT_MODEL_PATH=artifacts/intent-v1.1.0` setelah `scripts/train_intent.py`. Tanpa model, pelabelan tetap jalan lewat aturan + LLM.
 - Produksi: model diunduh dari `intent/models/latest.json` di bucket artefak (kredensial `SENTIMENT_S3_*` dipakai bila `INTENT_S3_*` kosong). Rollback: ganti pointer lalu `POST /v1/internal/intent/reload`.
-- Image `chatbot` saja (`MODULE_EXTRAS=chatbot`) belum memuat scikit-learn: model dilewati dan pelabelan memakai aturan + LLM. Image default (`all`) memuat semuanya.
+- Extra `chatbot` memuat scikit-learn, joblib, dan boto3, jadi image `MODULE_EXTRAS=chatbot` juga bisa memuat model intent.
 - Contoh sulit dan sampel acak masuk `chatbot.intent_review_queue` (disamarkan, 90 hari) untuk validasi tim DS.
 
 ## Batasan saat ini

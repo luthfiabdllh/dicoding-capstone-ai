@@ -14,10 +14,16 @@ dependencies = [
 chatbot = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
+    # Model intent dan pemuat artefak S3 (versi sama dengan extra sentiment).
+    "boto3>=1.37.0",
     "httpx>=0.28.1",
+    "joblib>=1.4.2",
+    "numpy>=2.2.0",
     "openai>=3.51.0",
     "pyjwt[crypto]>=2.15.1",
     "pyyaml>=6.0.3",
+    "scikit-learn>=1.6.1,<2.0",
+    "scipy>=1.15.0",
     "sqlalchemy[asyncio]>=2.1.8",
 ]
 sentiment = [

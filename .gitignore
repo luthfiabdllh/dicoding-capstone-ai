@@ -9,3 +9,6 @@ __pycache__/
 evals/results/
 # Artefak model sentimen lokal (produksi diunggah ke S3).
 artifacts/
+# Sampel validasi mingguan intent berisi pesan pelanggan (disamarkan) dari produksi:
+# hanya untuk tim pengembang, jangan di-commit (rencana-intent.md Fase V).
+data/intent/validasi/

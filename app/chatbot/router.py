@@ -111,9 +111,14 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
         if engine is None:
             raise ApiError(503, 'METRICS_UNAVAILABLE', 'Metrik membutuhkan DATABASE_URL.')
         try:
-            return await collect_metrics(engine, body)
+            result = await collect_metrics(engine, body)
         except SQLAlchemyError as error:
             raise StoreError(error.__class__.__name__) from error
+        # Tanda beta dilepas lewat konfigurasi setelah validasi Fase V terpenuhi.
+        for aggregate in [*result['tenants'], result['combined']]:
+            if aggregate is not None:
+                aggregate['intents']['beta'] = settings.intent_beta
+        return result
 
     @router.post('/v1/internal/intent/reload')
     async def reload_intent(request: Request) -> dict:

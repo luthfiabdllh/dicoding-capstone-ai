@@ -361,3 +361,28 @@ async def test_postgres_stores_intent_queue_limit_and_metrics(pg_store):
     assert intents['health']['tokensIn'] == 240
 
     assert await pg_store.purge_reviews(90) == 0
+
+
+@pytest.mark.parametrize('beta', [True, False])
+def test_metrics_endpoint_reports_beta_flag_from_settings(monkeypatch, beta):
+    import app.chatbot.router as router_module
+
+    async def fake_collect(engine, request):
+        intents = {'version': 'v1', 'byIntent': {}, 'byDay': [], 'health': {}}
+        return {'tenants': [{'tenantId': TENANT_ID, 'intents': dict(intents)}], 'combined': None}
+
+    class EngineStore(InMemorySessionStore):
+        engine = object()
+
+    monkeypatch.setattr(router_module, 'collect_metrics', fake_collect)
+    with chat_client(FakeLLM([]), EngineStore(), intent_beta=beta) as client:
+        response = client.post(
+            '/v1/internal/metrics',
+            headers={'X-Service-Token': SERVICE_TOKEN},
+            json={
+                'from': '2026-11-22T17:00:00Z',
+                'to': '2026-11-23T17:00:00Z',
+                'tenants': [{'id': TENANT_ID, 'timezone': 'Asia/Jakarta'}],
+            },
+        )
+    assert response.json()['tenants'][0]['intents']['beta'] is beta

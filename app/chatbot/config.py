@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     # Label intent untuk analitik (rencana-intent.md Fase A); tidak memengaruhi balasan.
     # Rollback: ganti pointer S3 atau INTENT_MODEL_PATH lalu panggil reload internal.
     intent_enabled: bool = True
+    # Tanda beta di dasbor; matikan setelah kriteria validasi Fase V terpenuhi
+    # (`scripts/intent_review.py` dan docs/intent/validasi-mingguan.md).
+    intent_beta: bool = True
     intent_model_path: str = ''
     intent_cache_dir: str = '/tmp/tumbass-intent-models'
     # Kredensial S3 boleh sama dengan modul sentimen (bucket artefak yang sama).

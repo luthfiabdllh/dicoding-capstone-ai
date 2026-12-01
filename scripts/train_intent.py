@@ -254,6 +254,34 @@ async def llm_baseline(test: list[dict]) -> dict:
     }
 
 
+def load_real(path: Path, seed: int) -> tuple[list[dict], list[dict]]:
+    """Pesan nyata berlabel (`intent_review.py ekspor`), dibagi per sesi 80/20 agar
+    pesan dari sesi yang sama tidak ada di latih dan uji sekaligus."""
+    rows = [
+        {**row, 'asal': 'nyata', 'templat': f'nyata:{row["sesi"]}', 'bahasa': ''}
+        for row in _read(path)
+        if row['label'] in LABELS
+    ]
+    if len({row['sesi'] for row in rows}) < 5:
+        return rows, []
+    splitter = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed)
+    train_idx, test_idx = next(splitter.split(rows, groups=[row['sesi'] for row in rows]))
+    return [rows[i] for i in train_idx], [rows[i] for i in test_idx]
+
+
+def real_scores(model, x: list, y: list[str]) -> dict:
+    predicted = np.array(model.predict(x))
+    truth = np.array(y)
+    keluhan = predicted[truth == 'keluhan']
+    return {
+        'akurasi': round(float((predicted == truth).mean()), 4),
+        'macro_f1': round(
+            float(f1_score(truth, predicted, labels=list(LABELS), average='macro')), 4
+        ),
+        'recall_keluhan': round(float((keluhan == 'keluhan').mean()), 3) if len(keluhan) else None,
+    }
+
+
 def tool_rule_labels(results_path: Path, test: list[dict]) -> list[str | None]:
     """Label aturan tool per baris uji dari transkrip hasil evals (id `E01.2` = skenario E01
     giliran 2). Baris tambahan tidak punya transkrip sehingga tidak berlabel aturan."""
@@ -327,6 +355,17 @@ def report_markdown(result: dict) -> str:
     lines.append('|---' * (len(LABELS) + 1) + '|')
     for label, row in zip(LABELS, test['confusion'], strict=True):
         lines.append(f'| {label} | ' + ' | '.join(str(v) for v in row) + ' |')
+    if result.get('nyata'):
+        real = result['nyata']
+        lines += [
+            '',
+            '## Data nyata (Fase V)',
+            '',
+            f'- Latih nyata {real["latih_nyata"]} baris (bobot {real["bobot_nyata"]}), '
+            f'uji nyata {real["uji_nyata"]} baris dari sesi yang tidak dilatih',
+            f'- Gabungan sintetis + nyata: {json.dumps(real["gabungan"])}',
+            f'- Sintetis saja: {json.dumps(real["sintetis_saja"])}',
+        ]
     if result.get('pembanding'):
         lines += ['', '## Pembanding pada set uji yang sama', '']
         for name, values in result['pembanding'].items():
@@ -360,6 +399,13 @@ def main() -> int:
     parser.add_argument('--s3-prefix', default='intent/models')
     parser.add_argument('--check-gates', action='store_true')
     parser.add_argument(
+        '--nyata',
+        type=Path,
+        default=None,
+        help='Pesan nyata berlabel dari `intent_review.py ekspor` (Fase V)',
+    )
+    parser.add_argument('--bobot-nyata', type=float, default=3.0)
+    parser.add_argument(
         '--evals-results',
         type=Path,
         default=None,
@@ -370,11 +416,14 @@ def main() -> int:
 
     test, test_label_source = load_test()
     train_all = load_train()
-    train, dropped = drop_leaks(train_all, test)
+    real_train, real_test = load_real(args.nyata, args.seed) if args.nyata else ([], [])
+    train, dropped = drop_leaks(train_all + real_train, test)
     train_masker, test_masker = maskers()
     x_train, y_train = train_masker.pairs(pairs(train)), [r['label'] for r in train]
     x_test = test_masker.pairs(pairs(test))
     groups = [r['templat'] for r in train]
+    # Data nyata diberi bobot lebih tinggi dari data sintetis (rencana-intent.md Fase V).
+    weights = np.array([args.bobot_nyata if r['asal'] == 'nyata' else 1.0 for r in train])
 
     # Validasi per templat: kalimat dari templat yang sama tidak ada di dua sisi. C dan ambang
     # dipilih di sini; set uji hanya dipakai sekali untuk melaporkan model akhir.
@@ -383,7 +432,11 @@ def main() -> int:
     grid = {}
     for c in C_GRID:
         candidate = build_intent_pipeline(c=c)
-        candidate.fit([x_train[i] for i in fit_idx], [y_train[i] for i in fit_idx])
+        candidate.fit(
+            [x_train[i] for i in fit_idx],
+            [y_train[i] for i in fit_idx],
+            logisticregression__sample_weight=weights[fit_idx],
+        )
         grid[c] = evaluate(
             [y_train[i] for i in val_idx],
             candidate.predict_proba([x_train[i] for i in val_idx]),
@@ -394,8 +447,23 @@ def main() -> int:
     threshold = choose_threshold(validation['cakupan'], args.target_accuracy)
 
     model = build_intent_pipeline(c=best_c)
-    model.fit(x_train, y_train)
+    model.fit(x_train, y_train, logisticregression__sample_weight=weights)
     classes = list(model.classes_)
+    real_result = None
+    if real_test:
+        # Uji nyata per sesi (tidak pernah dilatih), dibandingkan dengan model sintetis saja.
+        x_real = train_masker.pairs(pairs(real_test))
+        y_real = [r['label'] for r in real_test]
+        synthetic = [i for i, r in enumerate(train) if r['asal'] != 'nyata']
+        synthetic_model = build_intent_pipeline(c=best_c)
+        synthetic_model.fit([x_train[i] for i in synthetic], [y_train[i] for i in synthetic])
+        real_result = {
+            'latih_nyata': sum(r['asal'] == 'nyata' for r in train),
+            'uji_nyata': len(real_test),
+            'bobot_nyata': args.bobot_nyata,
+            'gabungan': real_scores(model, x_real, y_real),
+            'sintetis_saja': real_scores(synthetic_model, x_real, y_real),
+        }
     tested = evaluate([r['label'] for r in test], model.predict_proba(x_test), classes)
     confident = np.array(tested['keyakinan']) >= threshold
     truth = np.array([r['label'] for r in test])
@@ -505,6 +573,7 @@ def main() -> int:
         'uji_di_atas_ambang': above,
         'latensi_p95_ms': p95,
         'pembanding': comparisons,
+        'nyata': real_result,
         'gagal_gerbang': failures,
         'salah': wrong,
     }
@@ -531,6 +600,15 @@ def main() -> int:
             'validation_accuracy': validation['akurasi'],
             'latency_p95_ms': p95,
             'test_label_source': test_label_source,
+            **(
+                {
+                    'real_test_accuracy': real_result['gabungan']['akurasi'],
+                    'real_test_synthetic_only_accuracy': real_result['sintetis_saja']['akurasi'],
+                    'real_train_rows': real_result['latih_nyata'],
+                }
+                if real_result
+                else {}
+            ),
         },
     }
     (out_dir / 'manifest.json').write_text(
@@ -548,6 +626,9 @@ def main() -> int:
     print(f'recall keluhan {keluhan_recall}, latensi p95 {p95} ms')
     for name, values in comparisons.items():
         print(f'{name}: {values}')
+    if real_result:
+        print(f'uji nyata: gabungan {real_result["gabungan"]}')
+        print(f'uji nyata: sintetis saja {real_result["sintetis_saja"]}')
     print(f'laporan: {(out_dir / "laporan.md").relative_to(REPO_ROOT)}')
     if failures:
         print('GERBANG GAGAL:', *failures, sep='\n  - ', file=sys.stderr)

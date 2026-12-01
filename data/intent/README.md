@@ -27,8 +27,14 @@ Acuan: `../../../rencana-intent.md` dan `../../docs/intent/pedoman-pelabelan.md`
 - Data latih memakai menu asli Banyu Bening; set uji dari skenario evals memakai menu MOCK, sehingga nama menunya belum pernah dilihat model.
 - Pesan uji yang sama persis dengan data latih hanya boleh berupa kalimat umum pendek (≤ 3 kata, mis. "halo", "iya", "sudah"); `build_intent_data.py uji` mencetak daftarnya.
 
-## Untuk pelabel tim DS
+## Pelabelan set uji (dua pelabel tim DS)
 
-1. Buka `uji.csv` di spreadsheet. Sembunyikan kolom `label_draf` dan `catatan` dulu.
-2. Pelabel 1 mengisi `label_pelabel_1`, pelabel 2 mengisi `label_pelabel_2`, terpisah dan tanpa melihat isian yang lain.
-3. Label harus salah satu dari: `pemesanan`, `tanya_menu`, `info_resto`, `keluhan`, `sapaan_penutup`, `di_luar_topik`.
+Pelabel **tidak** mengisi `uji.csv` langsung, supaya tidak melihat label draf atau isian pelabel lain.
+
+1. `.venv/bin/python scripts/intent_labeling.py siapkan` membuat `pelabelan/pelabel_1.csv` dan `pelabel_2.csv` (tanpa label draf, id, dan sumber; urutan diacak berbeda) serta `pelabelan/PETUNJUK.md`.
+2. Kirim satu file ke tiap pelabel bersama `PETUNJUK.md` dan `docs/intent/pedoman-pelabelan.md`. Kolom `label` boleh diisi nama label atau angka 1-6.
+3. Simpan kembali file yang sudah diisi di `pelabelan/` dengan nama yang sama, lalu jalankan `scripts/intent_labeling.py gabung`. Skrip mengisi `label_pelabel_1`, `label_pelabel_2`, dan `label_final` (bila sepakat) di `uji.csv`, menghitung Cohen's kappa (target ≥ 0,7), dan menulis `pelabelan/perbedaan.csv`.
+4. Bahas tiap baris di `perbedaan.csv`, lalu isi `label_final` di `uji.csv`. `gabung` berikutnya tidak menimpa isian itu. Bila kappa < 0,7, perjelas pedoman dulu.
+5. Setelah semua `label_final` terisi, `scripts/train_intent.py` memakai label itu, bukan label draf.
+
+`build_intent_data.py uji` mempertahankan isian pelabel bila pesan dan konteks barisnya tidak berubah.

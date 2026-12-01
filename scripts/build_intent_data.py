@@ -41,8 +41,12 @@ TEST_COLUMNS = [
     'label_draf',
     'label_pelabel_1',
     'label_pelabel_2',
+    'label_final',
     'catatan',
+    'catatan_pelabel',
 ]
+# Kolom isian manusia; dipertahankan saat `uji` dibangun ulang.
+HUMAN_COLUMNS = ['label_pelabel_1', 'label_pelabel_2', 'label_final', 'catatan_pelabel']
 
 
 def _write_csv(path: Path, rows: list[dict], columns: list[str]) -> None:
@@ -118,10 +122,21 @@ def build_test(results_path: Path) -> None:
     unknown = [row['id'] for row in rows if row['label_draf'] not in LABELS]
     if unknown:
         raise SystemExit(f'Label draf tidak dikenal: {", ".join(unknown)}')
+    existing = {row['id']: row for row in _read_csv(TEST_PATH)} if TEST_PATH.exists() else {}
+    kept = 0
     for row in rows:
-        row.setdefault('label_pelabel_1', '')
-        row.setdefault('label_pelabel_2', '')
+        previous = existing.get(row['id'], {})
+        # Label pelabel hanya dipertahankan bila pesan dan konteksnya tidak berubah.
+        same = (previous.get('pesan'), previous.get('sebelumnya')) == (
+            row['pesan'],
+            row['sebelumnya'],
+        )
+        for column in HUMAN_COLUMNS:
+            row[column] = previous.get(column, '') if same else ''
+        kept += same and any(row[column] for column in HUMAN_COLUMNS)
     _write_csv(TEST_PATH, rows, TEST_COLUMNS)
+    if kept:
+        print(f'  isian pelabel dipertahankan untuk {kept} baris')
 
     labels = Counter(row['label_draf'] for row in rows)
     print(f'{TEST_PATH.relative_to(REPO_ROOT)}: {len(rows)} baris')

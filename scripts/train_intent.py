@@ -4,7 +4,8 @@ Contoh:
     .venv/bin/python scripts/train_intent.py --version intent-v1.0.0 --check-gates \\
         --ds-model ../dicoding-capstone-ds/models/model_intent_classifier.joblib
 
-Label set uji memakai kesepakatan dua pelabel bila sudah diisi; selain itu `label_draf`.
+Label set uji memakai `label_final` dari dua pelabel (scripts/intent_labeling.py) bila
+pelabelan sudah selesai; selain itu `label_draf`.
 Laporan menyebut sumber label yang dipakai.
 """
 
@@ -67,16 +68,16 @@ def load_train() -> list[dict]:
 
 
 def load_test() -> tuple[list[dict], str]:
+    """Label uji: `label_final` (sepakat atau hasil diskusi) bila dua pelabel sudah selesai.
+
+    Selama perbedaan belum dibahas, baris tanpa `label_final` tidak dipakai. Sebelum pelabelan
+    selesai, dipakai `label_draf` dan laporan menyebutnya.
+    """
     rows = _read(TEST_PATH)
-    labeled = [r for r in rows if r['label_pelabel_1'] and r['label_pelabel_2']]
-    if len(labeled) == len(rows):
-        # Setelah pelabelan: hanya baris yang disepakati; selisih dibahas dulu (pedoman).
-        agreed = [
-            {**r, 'label': r['label_pelabel_1']}
-            for r in rows
-            if r['label_pelabel_1'] == r['label_pelabel_2']
-        ]
-        return agreed, f'kesepakatan dua pelabel ({len(agreed)}/{len(rows)} baris)'
+    labeled = [r for r in rows if r.get('label_pelabel_1') and r.get('label_pelabel_2')]
+    if rows and len(labeled) == len(rows):
+        final = [{**r, 'label': r['label_final']} for r in rows if r.get('label_final')]
+        return final, f'label final dua pelabel tim DS ({len(final)}/{len(rows)} baris)'
     return [{**r, 'label': r['label_draf']} for r in rows], 'label draf (belum dilabeli tim DS)'
 
 

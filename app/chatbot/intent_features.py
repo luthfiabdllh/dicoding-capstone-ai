@@ -19,7 +19,8 @@ from sklearn.preprocessing import FunctionTransformer
 
 from app.chatbot.intent import MENU_DROP_WORDS
 
-FEATURE_SCHEMA_VERSION = '1'
+# Naikkan bila penyamaran atau fitur berubah: artefak lama ditolak saat dimuat.
+FEATURE_SCHEMA_VERSION = '2'
 MENU_TOKEN = 'menu_x'
 Pair = tuple[str, str]
 
@@ -35,6 +36,10 @@ def _name_variants(name: str) -> set[str]:
     full = normalize(name)
     short = ' '.join(word for word in full.split() if word not in MENU_DROP_WORDS)
     variants = {full, short} - {''}
+    # Pelanggan sering memotong nama panjang ("soto ayam" untuk Soto Ayam Kampung).
+    words = short.split()
+    if len(words) >= 3:
+        variants.add(' '.join(words[:2]))
     for variant in list(variants):
         variants.add(
             variant.replace('nasi goreng', 'nasgor')

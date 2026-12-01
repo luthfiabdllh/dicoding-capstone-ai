@@ -1,7 +1,7 @@
 """Latih, evaluasi, dan ekspor model intent (rencana-intent.md Fase M).
 
 Contoh:
-    .venv/bin/python scripts/train_intent.py --version intent-v1.0.0 --check-gates \\
+    .venv/bin/python scripts/train_intent.py --version intent-v1.1.0 --check-gates \\
         --ds-model ../dicoding-capstone-ds/models/model_intent_classifier.joblib
 
 Label set uji memakai `label_final` dari dua pelabel (scripts/intent_labeling.py) bila
@@ -351,7 +351,7 @@ def report_markdown(result: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description='Latih dan evaluasi model intent.')
-    parser.add_argument('--version', default='intent-v1.0.0')
+    parser.add_argument('--version', default='intent-v1.1.0')
     parser.add_argument('--out-dir', type=Path, default=None)
     parser.add_argument('--target-accuracy', type=float, default=0.90)
     parser.add_argument('--seed', type=int, default=42)

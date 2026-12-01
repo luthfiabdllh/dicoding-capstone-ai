@@ -17,6 +17,14 @@ def test_masker_prefers_longest_name_and_short_variants():
     assert masker('nasi gorengnya jadi 3') == 'nasi gorengnya jadi 3'
 
 
+def test_masker_matches_first_two_words_of_long_names():
+    masker = MenuMasker(['Soto Ayam Kampung', 'Es Teh'])
+    assert masker('soto ayam 2') == f'{MENU_TOKEN} 2'
+    assert masker('soto ayam kampung 1') == f'{MENU_TOKEN} 1'
+    # Nama dua kata tidak dipotong menjadi satu kata.
+    assert masker('es jeruk') == 'es jeruk'
+
+
 def test_masker_without_menu_only_normalizes():
     assert MenuMasker([])('Halooo') == 'haloo'
 

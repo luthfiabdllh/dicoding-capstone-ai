@@ -187,7 +187,7 @@ class IntentLabeler:
         masker = _masker(menu_names)
         probabilities = loaded.model.predict_proba([(masker(previous), masker(message))])[0]
         best = int(probabilities.argmax())
-        return loaded.model.classes_[best], float(probabilities[best])
+        return str(loaded.model.classes_[best]), float(probabilities[best])
 
     async def _ask_llm(self, previous: str, message: str) -> tuple[Intent | None, int, int]:
         assert self.llm is not None

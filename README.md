@@ -93,7 +93,7 @@ Laporan ditulis ke `evals/results/` (JSON lengkap + ringkasan Markdown): persent
 
 Setiap pesan pelanggan diberi label intent untuk dasbor (`kontrak-chatbot.md` 5.8) setelah giliran selesai, di latar belakang: aturan dari tool agen, lalu model ringan (`docs/intent/model-card.md`), lalu LLM untuk sisanya. Pelabelan tidak memengaruhi balasan; galatnya hanya dicatat.
 
-- Lokal: `INTENT_MODEL_PATH=artifacts/intent-v1.0.0` setelah `scripts/train_intent.py`. Tanpa model, pelabelan tetap jalan lewat aturan + LLM.
+- Lokal: `INTENT_MODEL_PATH=artifacts/intent-v1.1.0` setelah `scripts/train_intent.py`. Tanpa model, pelabelan tetap jalan lewat aturan + LLM.
 - Produksi: model diunduh dari `intent/models/latest.json` di bucket artefak (kredensial `SENTIMENT_S3_*` dipakai bila `INTENT_S3_*` kosong). Rollback: ganti pointer lalu `POST /v1/internal/intent/reload`.
 - Image `chatbot` saja (`MODULE_EXTRAS=chatbot`) belum memuat scikit-learn: model dilewati dan pelabelan memakai aturan + LLM. Image default (`all`) memuat semuanya.
 - Contoh sulit dan sampel acak masuk `chatbot.intent_review_queue` (disamarkan, 90 hari) untuk validasi tim DS.

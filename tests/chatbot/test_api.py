@@ -30,7 +30,8 @@ def make_client(steps=None, context=None, **settings_overrides):
         _env_file=None,
         chat_session_public_key=PUBLIC_KEY,
         llm_provider='fake',
-        **settings_overrides,
+        # Pelabelan intent memanggil LLM yang sama; diuji terpisah di test_intent_service.py.
+        **{'intent_enabled': False, **settings_overrides},
     )
     llm = FakeLLM(steps or [])
     context = context or FakeContext()

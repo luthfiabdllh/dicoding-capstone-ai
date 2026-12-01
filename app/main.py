@@ -86,6 +86,7 @@ def create_app(
             'chatbot_enabled': settings.chatbot_enabled,
             'sentiment_ready': sentiment_status.ready,
             'sentiment_model_version': sentiment_status.modelVersion,
+            'intent': chatbot.intent.health() if chatbot.intent else None,
             'backend_latency_ms': backend_probe.get('latency_ms'),
             'deepseek_latency_ms': llm_probe.get('latency_ms'),
             'backend': backend_probe,

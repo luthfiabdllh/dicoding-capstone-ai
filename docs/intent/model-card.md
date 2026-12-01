@@ -39,9 +39,20 @@ Set uji: 130 baris = 78 giliran skenario `evals/` (menu MOCK, balasan asisten da
 | Validasi, split per templat | 77,1% | 0,65 | | |
 | Uji, model saja | 89,2% | 0,86 | 92,9% | 0 |
 | Uji, model di atas ambang 0,7 (78,5% pesan) | 97,1% | | | 0 |
-| Uji, hibrida model + LLM | 96,2% | 0,96 | 100% | US$0,032 |
-| Uji, LLM zero-shot saja | 97,7% | 0,97 | 100% | US$0,147 |
+| Uji, hibrida model + LLM | 96,9% | 0,97 | 100% | US$0,031 |
+| Uji, LLM zero-shot saja | 98,5% | 0,98 | 100% | US$0,146 |
 | Uji, model Kode D (5 kelas) | 61,5% | 0,63 | | 0 |
+
+Alur produksi (aturan tool dulu) pada 78 giliran evals + 52 kasus tambahan. Label aturan diambil dari tool per giliran di hasil evals `20261123-201303`; kasus tambahan tidak punya transkrip sehingga tidak pernah berlabel aturan, jadi porsi LLM di produksi kemungkinan lebih kecil.
+
+| Alur | Akurasi | Macro-F1 | Recall keluhan | Porsi ke LLM | Biaya / 1.000 pesan |
+|---|---|---|---|---|---|
+| (1) Aturan tool saja | 95,5% dari 33,8% pesan yang berlabel | | | | 0 |
+| Aturan + model (tanpa LLM) | 91,5% | 0,88 | 92,9% | 0% | 0 |
+| (3) Aturan + LLM | 96,9% | 0,97 | 100% | 66,2% | sekitar US$0,096 |
+| **(4) Aturan + model + LLM (dipakai)** | **96,2%** | **0,96** | **100%** | **14,6%** | **US$0,021** |
+
+(4) dan (3) berbeda satu baris dari 130 (di dalam derau), sedangkan biaya (4) sekitar seperlimanya. Angka LLM berubah sedikit antarjalan (97,7% → 98,5%) walau `temperature=0`.
 
 Rincian per kelas, confusion matrix, dan daftar salah prediksi ada di `artifacts/intent-v1.0.0/laporan.md` (dibuat ulang oleh `scripts/train_intent.py`).
 
@@ -50,7 +61,7 @@ Rincian per kelas, confusion matrix, dan daftar salah prediksi ada di `artifacts
 - **Data sintetis**: pola kalimat berasal dari templat dan satu LLM; gaya pelanggan nyata bisa berbeda. Karena itu rilis bertanda beta dan divalidasi mingguan (Fase V).
 - **Penulis templat dan set uji sama** (dibantu Claude). Kalimat yang tersalin sudah diganti dan kemiripan disaring, tetapi bias gaya tetap mungkin. Akurasi validasi per templat (77%) lebih rendah dari uji (89%), artinya pola kalimat yang benar-benar baru lebih sulit.
 - **Kelas kecil di set uji**: `sapaan_penutup` dan `di_luar_topik` masing-masing 9 baris; angka per kelasnya kasar.
-- **Pesanan pendek dengan nama menu yang tidak dikenali** (salah ketik berat, singkatan baru) masih sering salah; di produksi sebagian besar giliran ini dilabeli aturan tool.
+- **Pesanan pendek dengan nama menu yang tidak dikenali** (salah ketik berat, singkatan baru, atau nama yang dipotong seperti "soto ayam 2" untuk Soto Ayam Kampung) masih sering salah; di produksi sebagian besar giliran ini dilabeli aturan tool.
 - **LLM zero-shot** diberi tabel label dari pedoman yang memuat beberapa contoh mirip set uji, sehingga angkanya mungkin sedikit terlalu tinggi.
 - Hanya bahasa Indonesia santai dan campuran Jawa umum.
 
@@ -60,7 +71,10 @@ Rincian per kelas, confusion matrix, dan daftar salah prediksi ada di `artifacts
 .venv/bin/python scripts/build_intent_data.py latih
 .venv/bin/python scripts/paraphrase_intent.py          # berbayar, sekali jalan
 .venv/bin/python scripts/train_intent.py --version intent-v1.0.1 --check-gates \
-    --ds-model ../dicoding-capstone-ds/models/model_intent_classifier.joblib --llm-baseline
+    --ds-model ../dicoding-capstone-ds/models/model_intent_classifier.joblib --llm-baseline \
+    --evals-results evals/results/20261123-201303-deepseek-deepseek-flash.json
 ```
+
+Rilis: unggah `model.joblib` dan `manifest.json` ke `intent/models/<versi>/` di bucket artefak, perbarui `intent/models/latest.json` menjadi `{"version": "<versi>", "manifestKey": "intent/models/<versi>/manifest.json"}`, lalu panggil `POST /v1/internal/intent/reload` (atau restart). Rollback: kembalikan pointer ke versi lama, lalu reload.
 
 Gerbang: akurasi uji di atas ambang ≥ 85% dengan cakupan ≥ 50%, recall keluhan ≥ 90%, latensi p95 < 20 ms. Manifest mencatat SHA-256 artefak, hash dataset, seed, C, ambang, dan versi sklearn.

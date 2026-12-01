@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.chatbot.intent import INTENT_VERSION, LABELS
+
 MAX_RANGE_DAYS = 31
 MAX_TENANTS = 100
 
@@ -119,6 +121,50 @@ _HOURLY = text(f"""
 """)
 
 
+UNLABELED = 'belum_berlabel'
+CONFIDENCE_BUCKETS = 10
+
+# Label intent pesan pelanggan (rencana-intent.md Fase A); belum berlabel ikut dihitung.
+_INTENTS_BY_DAY = text(f"""
+    SELECT (created_at AT TIME ZONE :tz)::date AS day,
+           coalesce(intent, '{UNLABELED}') AS intent,
+           count(*) AS messages
+    FROM chatbot.messages
+    WHERE role = 'user' AND {_RANGE}
+    GROUP BY 1, 2
+""")
+
+# Kesehatan model untuk tim dan Platform Admin; Nest tidak meneruskannya ke tenant.
+_INTENT_HEALTH = text(f"""
+    SELECT count(*) FILTER (WHERE intent_source = 'aturan') AS aturan,
+           count(*) FILTER (WHERE intent_source = 'model') AS model,
+           count(*) FILTER (WHERE intent_source = 'llm') AS llm,
+           coalesce(sum(intent_tokens_in), 0) AS tokens_in,
+           coalesce(sum(intent_tokens_out), 0) AS tokens_out,
+           coalesce(sum(intent_cost_estimate), 0) AS cost_usd
+    FROM chatbot.messages
+    WHERE role = 'user' AND {_RANGE}
+""")
+
+_INTENT_CONFIDENCE = text(f"""
+    SELECT least(width_bucket(intent_confidence, 0, 1, {CONFIDENCE_BUCKETS}),
+                 {CONFIDENCE_BUCKETS}) AS bucket,
+           count(*) AS messages
+    FROM chatbot.messages
+    WHERE role = 'user' AND intent_source = 'model' AND intent_confidence IS NOT NULL
+          AND {_RANGE}
+    GROUP BY 1
+""")
+
+# Pesan yang dilabeli LLM setelah model kurang yakin: seberapa sering keduanya berbeda.
+_INTENT_DISAGREEMENT = text(f"""
+    SELECT count(*) AS checked,
+           count(*) FILTER (WHERE model_intent <> llm_intent) AS disagreed
+    FROM chatbot.intent_review_queue
+    WHERE model_intent IS NOT NULL AND llm_intent IS NOT NULL AND {_RANGE}
+""")
+
+
 def _ms(value: float | None) -> int | None:
     return None if value is None else round(value)
 
@@ -134,6 +180,10 @@ async def aggregate(
         items = {row.day: int(row.items) for row in await connection.execute(_ITEMS_BY_DAY, params)}
         daily_rows = list(await connection.execute(_DAILY, params))
         hourly_rows = list(await connection.execute(_HOURLY, params))
+        intent_rows = list(await connection.execute(_INTENTS_BY_DAY, params))
+        health = (await connection.execute(_INTENT_HEALTH, params)).mappings().one()
+        confidence_rows = list(await connection.execute(_INTENT_CONFIDENCE, params))
+        disagreement = (await connection.execute(_INTENT_DISAGREEMENT, params)).mappings().one()
 
     hourly = [0] * 24
     for row in hourly_rows:
@@ -167,6 +217,40 @@ async def aggregate(
         },
         'daily': daily,
         'hourly': hourly,
+        'intents': _intents(intent_rows, health, confidence_rows, disagreement),
+    }
+
+
+def _intents(rows: list, health, confidence_rows: list, disagreement) -> dict:
+    names = [*LABELS, UNLABELED]
+    totals = dict.fromkeys(names, 0)
+    by_day: dict = {}
+    for row in rows:
+        count = int(row.messages)
+        totals[row.intent] = totals.get(row.intent, 0) + count
+        day = by_day.setdefault(row.day, dict.fromkeys(names, 0))
+        day[row.intent] = day.get(row.intent, 0) + count
+    confidence = [0] * CONFIDENCE_BUCKETS
+    for row in confidence_rows:
+        confidence[max(int(row.bucket), 1) - 1] += int(row.messages)
+    return {
+        'version': INTENT_VERSION,
+        'byIntent': totals,
+        'byDay': [{'date': day.isoformat(), 'counts': by_day[day]} for day in sorted(by_day)],
+        'health': {
+            'bySource': {
+                'aturan': int(health['aturan']),
+                'model': int(health['model']),
+                'llm': int(health['llm']),
+            },
+            # Keyakinan pesan berlabel model, 10 kelompok selebar 0,1 dari 0 sampai 1.
+            'modelConfidence': confidence,
+            'llmChecked': int(disagreement['checked']),
+            'modelLlmDisagreed': int(disagreement['disagreed']),
+            'tokensIn': int(health['tokens_in']),
+            'tokensOut': int(health['tokens_out']),
+            'costUsd': float(health['cost_usd']),
+        },
     }
 
 

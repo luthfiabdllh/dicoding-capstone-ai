@@ -25,6 +25,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+import sklearn
 from sklearn.metrics import confusion_matrix, f1_score, precision_recall_fscore_support
 from sklearn.model_selection import GroupShuffleSplit
 
@@ -32,14 +33,19 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from app.chatbot.intent import DS_LABEL, INTENT_VERSION, LABELS  # noqa: E402
+from app.chatbot.intent import (  # noqa: E402
+    DS_LABEL,
+    INTENT_VERSION,
+    LABELS,
+    intent_from_tools,
+)
 from app.chatbot.intent_features import (  # noqa: E402
     FEATURE_SCHEMA_VERSION,
     MenuMasker,
     build_intent_pipeline,
     normalize,
 )
-from app.sentiment.loader import current_sklearn_version, sha256_file  # noqa: E402
+from app.core.artifacts import sha256_file  # noqa: E402
 
 DATA_DIR = REPO_ROOT / 'data' / 'intent'
 TRAIN_FILES = [DATA_DIR / 'latih_templat.csv', DATA_DIR / 'latih_llm.csv']
@@ -248,6 +254,30 @@ async def llm_baseline(test: list[dict]) -> dict:
     }
 
 
+def tool_rule_labels(results_path: Path, test: list[dict]) -> list[str | None]:
+    """Label aturan tool per baris uji dari transkrip hasil evals (id `E01.2` = skenario E01
+    giliran 2). Baris tambahan tidak punya transkrip sehingga tidak berlabel aturan."""
+    results = json.loads(results_path.read_text(encoding='utf-8'))
+    tools = {
+        f'{item["id"]}.{index}': turn.get('tools') or []
+        for item in results['skenario']
+        for index, turn in enumerate(item['transkrip'], start=1)
+    }
+    return [intent_from_tools(tools[row['id']]) if row['id'] in tools else None for row in test]
+
+
+def pipeline_scores(truth: np.ndarray, predicted: np.ndarray, **extra) -> dict:
+    keluhan = predicted[truth == 'keluhan']
+    return {
+        'akurasi': round(float((predicted == truth).mean()), 4),
+        'macro_f1': round(
+            float(f1_score(truth, predicted, labels=list(LABELS), average='macro')), 4
+        ),
+        'recall_keluhan': round(float((keluhan == 'keluhan').mean()), 3),
+        **extra,
+    }
+
+
 def latency_ms(model) -> float:
     sample = [('level pedasnya mau yang mana?', 'yang sedang aja kak')]
     times = []
@@ -329,6 +359,12 @@ def main() -> int:
     parser.add_argument('--llm-baseline', action='store_true', help='Panggil LLM (berbayar)')
     parser.add_argument('--s3-prefix', default='intent/models')
     parser.add_argument('--check-gates', action='store_true')
+    parser.add_argument(
+        '--evals-results',
+        type=Path,
+        default=None,
+        help='Hasil evals lengkap (JSON) untuk pembanding aturan tool per giliran',
+    )
     args = parser.parse_args()
     out_dir = args.out_dir or REPO_ROOT / 'artifacts' / args.version
 
@@ -401,6 +437,36 @@ def main() -> int:
             ),
         }
 
+    if args.evals_results:
+        # Alur produksi: aturan tool dulu, lalu model (yakin), lalu LLM (bila diukur).
+        rules = tool_rule_labels(args.evals_results, test)
+        ruled = np.array([label is not None for label in rules])
+        rule_labels = np.array([label or '' for label in rules])
+        comparisons['(1) aturan tool saja'] = {
+            'cakupan': round(float(ruled.mean()), 3),
+            'akurasi_yang_berlabel': round(float((rule_labels[ruled] == truth[ruled]).mean()), 4)
+            if ruled.any()
+            else None,
+        }
+        rules_model = np.where(ruled, rule_labels, predicted)
+        comparisons['aturan + model (tanpa LLM)'] = pipeline_scores(truth, rules_model)
+        if args.llm_baseline:
+            llm_labels = np.array(llm_predicted)
+            comparisons['(3) aturan + LLM'] = pipeline_scores(
+                truth,
+                np.where(ruled, rule_labels, llm_labels),
+                porsi_ke_llm=round(float(1 - ruled.mean()), 3),
+            )
+            to_llm = ~ruled & ~confident
+            comparisons['(4) aturan + model + LLM'] = pipeline_scores(
+                truth,
+                np.where(ruled, rule_labels, np.where(confident, predicted, llm_labels)),
+                porsi_ke_llm=round(float(to_llm.mean()), 3),
+                biaya_per_1000_pesan_usd=round(
+                    llm_result['biaya_per_1000_pesan_usd'] * float(to_llm.mean()), 4
+                ),
+            )
+
     out_dir.mkdir(parents=True, exist_ok=True)
     model_path = out_dir / 'model.joblib'
     joblib.dump(model, model_path, compress=3)
@@ -446,7 +512,7 @@ def main() -> int:
         'model_version': args.version,
         'intent_version': INTENT_VERSION,
         'feature_schema_version': FEATURE_SCHEMA_VERSION,
-        'sklearn_version': current_sklearn_version(),
+        'sklearn_version': sklearn.__version__,
         'model_key': f'{args.s3_prefix}/{args.version}/model.joblib',
         'sha256': sha256_file(model_path),
         'labels': classes,

@@ -12,6 +12,7 @@ This service uses Python 3.12+, FastAPI, Pydantic v2, `uv`, `ruff`, and `pytest`
 app/
 ├── main.py          # Thin composition root (~80 lines): CORS, aggregate /health, lifespan, router mounts
 ├── core/            # Thin technical shared kernel ONLY (no business logic)
+│   ├── artifacts.py # Generic model artifact fetch (S3/local) + SHA-256 verification
 │   ├── config.py
 │   ├── logging.py
 │   └── security.py
@@ -21,6 +22,7 @@ app/
 │   ├── runtime.py
 │   ├── router.py
 │   ├── standalone.py
+│   ├── intent_features.py  # Picklable intent features (S3 artifacts import this path)
 │   └── ...
 └── sentiment/       # Self-contained vertical domain module
     ├── __init__.py  # Public API exported to composition root

@@ -6,6 +6,7 @@ Acuan: `../../../rencana-intent.md` dan `../../docs/intent/pedoman-pelabelan.md`
 |---|---|---|
 | `menu_banyu_bening.json` | Nama menu dan kategori aktif Banyu Bening (tanpa kemasan dan item gratis) | `build_intent_data.py menu` dari `master-data.json` seeder backend |
 | `latih_templat.csv` | Data latih dari templat: `sebelumnya`, `pesan`, `label`, `templat` (kelompok untuk split), `asal`, `bahasa` (`id`/`jw`) | `build_intent_data.py latih` |
+| `latih_llm.csv` | Parafrase baris templat (`asal=parafrase`, id templat sama dengan sumbernya, `sumber_id`) dan kalimat baru per label (`asal=llm_baru`) dari DeepSeek | `paraphrase_intent.py` (berbayar, sekitar US$0,08; jangan dijalankan ulang tanpa alasan) |
 | `uji_evals_label.csv` | Label draf untuk tiap giliran `evals/scenarios.yaml` | Ditulis manual |
 | `uji_tambahan.csv` | Kasus uji tambahan (keluhan, Jawa, pesan lanjutan, sapaan) yang tidak ada di skenario evals | Ditulis manual |
 | `uji.csv` | Set uji gabungan untuk pelabel: `label_draf` + kolom kosong `label_pelabel_1`, `label_pelabel_2` | `build_intent_data.py uji` |

@@ -13,7 +13,7 @@ import random
 import re
 from dataclasses import asdict, dataclass
 
-from app.chatbot.intent import LABELS, Intent
+from app.chatbot.intent import LABELS, MENU_DROP_WORDS, Intent
 
 # ---------- Balasan asisten sebelumnya (konteks) ----------
 
@@ -650,7 +650,6 @@ GULA = ['gula normal', 'manis', 'less sugar', 'gulanya dikit', 'tanpa gula', 'ta
 SUHU = ['dingin', 'pakai es', 'hangat', 'anget', 'tanpa es']
 AKHIRAN = ['kak', 'min', 'mas', 'mbak', 'ya', 'dong', 'nih', '']
 SAMBAL = ['sambal terasi', 'sambal bawang', 'sambal ijo']
-_DROP_WORDS = {'spesial', 'bb', 'bp', 'banyu', 'bening', 'hotplate', 'sig.', 'tok', 'ori'}
 _SLANG = {
     'tidak': ['ga', 'gak', 'nggak', 'tdk'],
     'sudah': ['udah', 'udh', 'sdh'],
@@ -676,7 +675,7 @@ def short_name(name: str, rng: random.Random) -> str:
     """Nama menu seperti diketik pelanggan: huruf kecil, kadang tanpa embel-embel."""
     words = name.lower().split()
     if rng.random() < 0.6:
-        kept = [w for w in words if w not in _DROP_WORDS]
+        kept = [w for w in words if w not in MENU_DROP_WORDS]
         words = kept or words
     text = ' '.join(words)
     if rng.random() < 0.3:

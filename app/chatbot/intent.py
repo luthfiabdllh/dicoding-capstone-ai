@@ -43,6 +43,11 @@ INTENT_BY_TOOL: dict[str, Intent] = {
     'lihat_keranjang': 'tanya_menu',
 }
 
+# Embel-embel nama menu yang sering tidak diketik pelanggan ("Gurame Bakar Spesial BB").
+MENU_DROP_WORDS = frozenset(
+    {'spesial', 'bb', 'bp', 'banyu', 'bening', 'hotplate', 'sig.', 'tok', 'ori'}
+)
+
 # Label laporan tim DS (Kode D) yang memakai 5 kelas.
 DS_LABEL: dict[Intent, str] = {
     'pemesanan': 'pemesanan',

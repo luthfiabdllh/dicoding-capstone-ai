@@ -1,0 +1,66 @@
+# Model Card: Intent Chatbot `intent-v1.0.0`
+
+Status: kandidat (2026-12-01). Set uji masih memakai **label draf**; angka di bawah dihitung ulang setelah dua pelabel tim DS mengisi `data/intent/uji.csv`.
+
+## Tujuan pemakaian
+
+- Memberi satu label intent pada pesan pelanggan chatbot pemesanan, **setelah giliran selesai**, untuk analitik dasbor (Owner, Admin tenant, Platform Admin).
+- Dipakai hanya untuk giliran tanpa tool penentu (`app/chatbot/intent.py`), dan hanya bila keyakinannya ≥ ambang; sisanya diberi label oleh LLM.
+- **Bukan** untuk mengarahkan alur agen, memicu notifikasi keluhan (itu tugas tool `laporkan_keluhan`), atau keputusan apa pun tentang pelanggan.
+
+## Label
+
+`pemesanan`, `tanya_menu`, `info_resto`, `keluhan`, `sapaan_penutup`, `di_luar_topik` (definisi: `pedoman-pelabelan.md`, versi `v1`). Untuk laporan DS, dua label terakhir dipetakan ke `lainnya`.
+
+## Masukan dan model
+
+- Masukan: pasangan (balasan asisten sebelumnya, pesan pelanggan). Nama menu tenant diganti `menu_x` (`MenuMasker`) sebelum masuk model, supaya model tidak menghafal menu satu restoran.
+- Fitur: TF-IDF kata (1-2) dan karakter `char_wb` (2-5) atas pesan, TF-IDF kata (1-2) atas balasan sebelumnya.
+- Klasifikasi: LogisticRegression (`class_weight='balanced'`, C dipilih dari {1, 4, 10} lewat validasi; terpilih 10). Tanpa kalibrasi tambahan: ECE validasi 0,025, dan kalibrasi sigmoid/isotonik tidak memperbaikinya.
+- Ukuran artefak sekitar 500 KB; latensi p95 sekitar 1-2 ms per pesan (CPU).
+
+## Data
+
+Semua sintetis; tidak ada pesan pelanggan asli.
+
+| Sumber | Baris | Keterangan |
+|---|---|---|
+| Templat (`latih_templat.csv`) | 2.691 | 52 kelompok templat, menu asli Banyu Bening, slang, salah ketik, 10% campuran Jawa |
+| Parafrase DeepSeek | 1.747 | Variasi dari baris templat; id templat ikut sumbernya |
+| Kalimat baru DeepSeek | 656 | Per label dan konteks |
+| Dibuang karena mirip set uji | 12 | Sama atau hampir kembar (rasio ≥ 0,85) dengan pesan uji > 3 kata |
+
+Set uji: 130 baris = 78 giliran skenario `evals/` (menu MOCK, balasan asisten dari transkrip evals) + 52 kasus tulisan tangan (keluhan, Jawa, pesan lanjutan). Tidak pernah dipakai melatih atau masuk prompt parafrase.
+
+## Hasil (label draf)
+
+| | Akurasi | Macro-F1 | Recall keluhan | Biaya / 1.000 pesan |
+|---|---|---|---|---|
+| Validasi, split per templat | 77,1% | 0,65 | | |
+| Uji, model saja | 89,2% | 0,86 | 92,9% | 0 |
+| Uji, model di atas ambang 0,7 (78,5% pesan) | 97,1% | | | 0 |
+| Uji, hibrida model + LLM | 96,2% | 0,96 | 100% | US$0,032 |
+| Uji, LLM zero-shot saja | 97,7% | 0,97 | 100% | US$0,147 |
+| Uji, model Kode D (5 kelas) | 61,5% | 0,63 | | 0 |
+
+Rincian per kelas, confusion matrix, dan daftar salah prediksi ada di `artifacts/intent-v1.0.0/laporan.md` (dibuat ulang oleh `scripts/train_intent.py`).
+
+## Batasan yang diketahui
+
+- **Data sintetis**: pola kalimat berasal dari templat dan satu LLM; gaya pelanggan nyata bisa berbeda. Karena itu rilis bertanda beta dan divalidasi mingguan (Fase V).
+- **Penulis templat dan set uji sama** (dibantu Claude). Kalimat yang tersalin sudah diganti dan kemiripan disaring, tetapi bias gaya tetap mungkin. Akurasi validasi per templat (77%) lebih rendah dari uji (89%), artinya pola kalimat yang benar-benar baru lebih sulit.
+- **Kelas kecil di set uji**: `sapaan_penutup` dan `di_luar_topik` masing-masing 9 baris; angka per kelasnya kasar.
+- **Pesanan pendek dengan nama menu yang tidak dikenali** (salah ketik berat, singkatan baru) masih sering salah; di produksi sebagian besar giliran ini dilabeli aturan tool.
+- **LLM zero-shot** diberi tabel label dari pedoman yang memuat beberapa contoh mirip set uji, sehingga angkanya mungkin sedikit terlalu tinggi.
+- Hanya bahasa Indonesia santai dan campuran Jawa umum.
+
+## Melatih ulang
+
+```bash
+.venv/bin/python scripts/build_intent_data.py latih
+.venv/bin/python scripts/paraphrase_intent.py          # berbayar, sekali jalan
+.venv/bin/python scripts/train_intent.py --version intent-v1.0.1 --check-gates \
+    --ds-model ../dicoding-capstone-ds/models/model_intent_classifier.joblib --llm-baseline
+```
+
+Gerbang: akurasi uji di atas ambang ≥ 85% dengan cakupan ≥ 50%, recall keluhan ≥ 90%, latensi p95 < 20 ms. Manifest mencatat SHA-256 artefak, hash dataset, seed, C, ambang, dan versi sklearn.

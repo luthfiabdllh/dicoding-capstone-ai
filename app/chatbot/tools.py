@@ -8,19 +8,23 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
 from app.chatbot.cart import CartError, WorkingCart
 from app.chatbot.catalog import Catalog
 from app.chatbot.restaurant_info import opening_status_text, restaurant_info_text
-from app.chatbot.store import SessionState
+from app.chatbot.store import SessionState, mask_personal_data
 
 MAX_CARDS = 5
 MAX_QUICK_REPLIES = 6
 MAX_UPSELL = 2
 MAX_SEARCH_RESULTS = 10
+# Keluhan (rencana-intent.md Fase B): diteruskan ke Nest setelah giliran selesai.
+MAX_COMPLAINTS_PER_SESSION = 3
+MAX_COMPLAINT_SUMMARY = 140
+ComplaintCategory = Literal['lama', 'salah_pesanan', 'kualitas_makanan', 'pelayanan', 'lainnya']
 
 
 class TurnState:
@@ -30,6 +34,9 @@ class TurnState:
         self.session = session
         self.cards: list[dict] = []
         self.quick_replies: list[dict] = []
+        # Keluhan giliran ini: {'category', 'summary'}, dikirim ke Nest oleh router.
+        self.complaints: list[dict] = []
+        self.complaints_enabled = True
 
 
 class SearchArgs(BaseModel):
@@ -70,6 +77,11 @@ class QuickReplyArgs(BaseModel):
 
 class NoArgs(BaseModel):
     pass
+
+
+class ComplaintArgs(BaseModel):
+    kategori: ComplaintCategory
+    ringkasan: str = Field(min_length=1, max_length=300)
 
 
 def _summary(catalog: Catalog, menu_id: str) -> dict:
@@ -223,6 +235,27 @@ def info_tenant(state: TurnState, _: NoArgs) -> dict:
     }
 
 
+def laporkan_keluhan(state: TurnState, args: ComplaintArgs) -> dict:
+    if not state.complaints_enabled:
+        return {'galat': 'Tool ini tidak tersedia.'}
+    if state.complaints:
+        return {'galat': 'Keluhan di pesan ini sudah diteruskan; jangan laporkan lagi.'}
+    if state.session.complaints_reported >= MAX_COMPLAINTS_PER_SESSION:
+        return {
+            'galat': 'Batas laporan keluhan sesi ini sudah tercapai. Minta maaf dan sarankan '
+            'pelanggan menyampaikannya langsung ke staf.'
+        }
+    # Ringkasan tampil di dasbor pemilik: nomor telepon disamarkan, panjang dibatasi.
+    summary = mask_personal_data(' '.join(args.ringkasan.split()))[:MAX_COMPLAINT_SUMMARY]
+    state.complaints.append({'category': args.kategori, 'summary': summary})
+    state.session.complaints_reported += 1
+    return {
+        'berhasil': True,
+        'catatan': 'Minta maaf singkat dan sampaikan keluhan sudah diteruskan ke staf. Jangan '
+        'menjanjikan waktu, kompensasi, atau perubahan pesanan.',
+    }
+
+
 ToolFunction = Callable[[TurnState, Any], dict]
 
 # Status yang ditampilkan widget selama tool dan langkah model berikutnya berjalan.
@@ -237,6 +270,7 @@ TOOL_STATUS: dict[str, str] = {
     'rekomendasi_menu': 'Menyiapkan rekomendasi…',
     'rekomendasi_tambahan': 'Menyiapkan rekomendasi…',
     'info_tenant': 'Mencari info restoran…',
+    'laporkan_keluhan': 'Meneruskan ke staf…',
 }
 
 TOOLS: dict[str, tuple[type[BaseModel], ToolFunction, str]] = {
@@ -289,16 +323,26 @@ TOOLS: dict[str, tuple[type[BaseModel], ToolFunction, str]] = {
         'Info restoran: status buka saat ini, jam buka, libur, wifi, reservasi, kebijakan, '
         'fasilitas, metode pembayaran.',
     ),
+    'laporkan_keluhan': (
+        ComplaintArgs,
+        laporkan_keluhan,
+        'Teruskan keluhan pelanggan atas pengalaman yang sudah terjadi ke staf restoran. '
+        'Ringkasan satu kalimat (maks 140 karakter) tanpa data pribadi. Sekali per keluhan.',
+    ),
 }
+# Tool yang hanya tersedia bila endpoint keluhan Nest sudah aktif (COMPLAINTS_ENABLED).
+COMPLAINT_TOOLS = frozenset({'laporkan_keluhan'})
 
 
 # Nama argumen semua tool, untuk mengenali argumen yang ditulis model sebagai teks JSON.
 TOOL_ARGUMENTS = sorted({field for model, _, _ in TOOLS.values() for field in model.model_fields})
 
 
-def tool_definitions() -> list[dict]:
+def tool_definitions(*, complaints: bool = True) -> list[dict]:
     definitions = []
     for name, (model, _, description) in TOOLS.items():
+        if name in COMPLAINT_TOOLS and not complaints:
+            continue
         schema = model.model_json_schema()
         schema.pop('title', None)
         for prop in schema.get('properties', {}).values():

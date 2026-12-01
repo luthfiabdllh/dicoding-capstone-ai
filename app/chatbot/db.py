@@ -57,6 +57,7 @@ sessions = Table(
     Column('tenant_id', UUID(as_uuid=False), nullable=False),
     Column('table_id', UUID(as_uuid=False), nullable=False),
     Column('upsell_done', Boolean, nullable=False, server_default='false'),
+    Column('complaints_reported', Integer, nullable=False, server_default='0'),
     Column('created_at', DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
@@ -168,14 +169,16 @@ class PostgresSessionStore:
                 .values(id=claims.session_id, tenant_id=claims.tenant_id, table_id=claims.table_id)
                 .on_conflict_do_nothing(index_elements=['id'])
             )
-            upsell_done = await connection.scalar(
-                select(sessions.c.upsell_done).where(
-                    sessions.c.id == claims.session_id,
-                    sessions.c.tenant_id == claims.tenant_id,
-                    sessions.c.table_id == claims.table_id,
+            stored = (
+                await connection.execute(
+                    select(sessions.c.upsell_done, sessions.c.complaints_reported).where(
+                        sessions.c.id == claims.session_id,
+                        sessions.c.tenant_id == claims.tenant_id,
+                        sessions.c.table_id == claims.table_id,
+                    )
                 )
-            )
-            if upsell_done is None:
+            ).first()
+            if stored is None:
                 # Id sesi sudah dipakai tenant/meja lain: jangan pernah dibaca lintas tenant.
                 raise ChatAuthError('TOKEN_INVALID', 'Sesi tidak valid.')
             count = await connection.scalar(
@@ -197,8 +200,9 @@ class PostgresSessionStore:
                 {'role': row.role, 'content': row.content, 'cards': row.cards}
                 for row in reversed(rows)
             ],
-            upsell_done=upsell_done,
+            upsell_done=stored.upsell_done,
             message_count=count or 0,
+            complaints_reported=stored.complaints_reported,
         )
 
     @_store_errors
@@ -301,7 +305,10 @@ class PostgresSessionStore:
             await connection.execute(
                 update(sessions)
                 .where(sessions.c.id == claims.session_id, sessions.c.tenant_id == claims.tenant_id)
-                .values(upsell_done=record.session.upsell_done)
+                .values(
+                    upsell_done=record.session.upsell_done,
+                    complaints_reported=record.session.complaints_reported,
+                )
             )
 
     @_store_errors

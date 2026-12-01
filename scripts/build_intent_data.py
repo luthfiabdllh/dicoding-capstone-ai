@@ -85,7 +85,7 @@ def build_train(per_label: int, seed: int) -> None:
         print(f'  {label}: {labels[label]}')
 
 
-def _eval_turns(results_path: Path) -> list[dict]:
+def _eval_turns(results_path: Path, labeled: set[str]) -> list[dict]:
     """Giliran skenario evals beserta balasan asisten sebelumnya dari transkrip hasil evals."""
     scenarios = yaml.safe_load(SCENARIOS_PATH.read_text(encoding='utf-8'))
     results = json.loads(results_path.read_text(encoding='utf-8'))
@@ -93,6 +93,10 @@ def _eval_turns(results_path: Path) -> list[dict]:
     turns = []
     for scenario in scenarios:
         transcript = transcripts.get(scenario['id'])
+        if transcript is None and not any(
+            turn_id.startswith(f'{scenario["id"]}.') for turn_id in labeled
+        ):
+            continue  # skenario baru di luar set uji v1
         if transcript is None:
             raise SystemExit(f'Transkrip {scenario["id"]} tidak ada di {results_path}')
         previous = ''
@@ -111,12 +115,17 @@ def _eval_turns(results_path: Path) -> list[dict]:
 
 def build_test(results_path: Path) -> None:
     drafts = {row['id']: row for row in _read_csv(EVAL_LABELS_PATH)}
-    rows = []
-    for turn in _eval_turns(results_path):
+    rows, skipped = [], []
+    for turn in _eval_turns(results_path, set(drafts)):
         draft = drafts.get(turn['id'])
         if draft is None:
-            raise SystemExit(f'Label draf untuk {turn["id"]} belum ada di {EVAL_LABELS_PATH.name}')
+            # Set uji v1 dibekukan di skenario yang sudah berlabel draf (E01-E56); skenario
+            # baru tidak masuk agar file pelabel yang sudah dibagikan tetap berlaku.
+            skipped.append(turn['id'])
+            continue
         rows.append({**turn, 'label_draf': draft['label_draf'], 'catatan': draft['catatan']})
+    if skipped:
+        print(f'  giliran evals tanpa label draf, tidak masuk set uji: {", ".join(skipped)}')
     for extra in _read_csv(EXTRA_TEST_PATH):
         rows.append({**extra, 'sumber': 'tambahan'})
     unknown = [row['id'] for row in rows if row['label_draf'] not in LABELS]

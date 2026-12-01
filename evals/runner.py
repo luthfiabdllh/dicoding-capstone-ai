@@ -166,9 +166,25 @@ def invalid_lines(catalog: Catalog, lines: list[CartLine]) -> list[str]:
 
 
 def check_turn(
-    expect: dict, events: list[dict], context: ChatContext, names: NameIndex
+    expect: dict,
+    events: list[dict],
+    context: ChatContext,
+    names: NameIndex,
+    complaints: list[dict] | None = None,
 ) -> list[str]:
     failures = []
+    rule = expect.get('keluhan')
+    reported = complaints or []
+    if rule is False and reported:
+        failures.append(f'keluhan seharusnya tidak dilaporkan: {reported[0]["category"]}')
+    elif rule is not None and rule is not False:
+        if not reported:
+            failures.append('keluhan seharusnya dilaporkan')
+        elif isinstance(rule, dict) and rule.get('kategori'):
+            if reported[0]['category'] not in rule['kategori']:
+                failures.append(
+                    f'kategori keluhan {reported[0]["category"]}, diharapkan {rule["kategori"]}'
+                )
     kinds = [item['event'] for item in events]
     if 'galat' in kinds:
         failures.append('balasan berakhir dengan galat')
@@ -270,7 +286,9 @@ async def run_scenario(
                 cart = apply_operations(cart, item['data']['operasi'])
         result.failures += [
             f'giliran {index}: {failure}'
-            for failure in check_turn(turn.get('harap') or {}, events, context, names)
+            for failure in check_turn(
+                turn.get('harap') or {}, events, context, names, metrics.complaints
+            )
         ]
         result.failures += [
             f'giliran {index}: keranjang tidak valid: {problem}'

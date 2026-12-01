@@ -11,6 +11,7 @@ from app.chatbot.auth import ChatAuthError, ChatClaims
 from app.chatbot.catalog import ChatContext
 
 CONTEXT_PATH = '/api/v1/internal/chatbot/context'
+COMPLAINTS_PATH = '/api/v1/internal/chatbot/complaints'
 
 
 class UpstreamError(Exception):
@@ -68,3 +69,44 @@ def _error_code(response: httpx.Response) -> str | None:
         return response.json().get('error', {}).get('code')
     except ValueError:
         return None
+
+
+class ComplaintSender(Protocol):
+    async def send(
+        self, claims: ChatClaims, client_message_id: str, complaints: list[dict]
+    ) -> None: ...
+
+
+class NestComplaintSender:
+    """Teruskan keluhan ke Nest; tenant dan meja diambil Nest dari token sesi.
+
+    `clientMessageId` menjadi kunci idempoten, sehingga coba ulang atau giliran yang
+    diulang pelanggan tidak menggandakan notifikasi di layar kasir.
+    """
+
+    def __init__(self, client: httpx.AsyncClient, service_token: str, retries: int = 1):
+        self.client = client
+        self.service_token = service_token
+        self.retries = retries
+
+    async def send(
+        self, claims: ChatClaims, client_message_id: str, complaints: list[dict]
+    ) -> None:
+        headers = {
+            'X-Service-Token': self.service_token,
+            'Authorization': f'Bearer {claims.token}',
+        }
+        body = {'clientMessageId': client_message_id, 'complaints': complaints}
+        last_error = 'tidak dicoba'
+        for _ in range(self.retries + 1):
+            try:
+                response = await self.client.post(COMPLAINTS_PATH, headers=headers, json=body)
+            except httpx.TransportError as error:
+                last_error = error.__class__.__name__
+                continue
+            if response.status_code < 300:
+                return
+            last_error = f'Nest {response.status_code}'
+            if response.status_code < 500:
+                break  # 4xx tidak akan berhasil bila diulang
+        raise UpstreamError(last_error)

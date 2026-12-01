@@ -14,7 +14,12 @@ from app.chatbot.config import Settings
 from app.chatbot.intent_service import IntentLabeler
 from app.chatbot.llm.base import LLM
 from app.chatbot.llm.factory import create_llm
-from app.chatbot.nest_client import ContextProvider, NestContextProvider
+from app.chatbot.nest_client import (
+    ComplaintSender,
+    ContextProvider,
+    NestComplaintSender,
+    NestContextProvider,
+)
 from app.chatbot.store import InMemorySessionStore, SessionStore, StoreError
 from app.core.logging import configure_json_logger
 
@@ -32,6 +37,7 @@ class ChatbotRuntime:
         context_provider: ContextProvider | None = None,
         store: SessionStore | None = None,
         intent: IntentLabeler | None = None,
+        complaint_sender: ComplaintSender | None = None,
     ):
         self.settings = settings
         self.llm: LLM | None = llm
@@ -41,6 +47,7 @@ class ChatbotRuntime:
         self._engine = None
         self._purge_task: asyncio.Task[None] | None = None
         self.intent: IntentLabeler | None = intent
+        self.complaints: ComplaintSender | None = complaint_sender
         # Tugas latar setelah giliran (pelabelan intent); disimpan agar tidak dibuang GC.
         self._background: set[asyncio.Task[None]] = set()
 
@@ -51,6 +58,8 @@ class ChatbotRuntime:
                 timeout=self.settings.nest_timeout_seconds,
             )
             self.context = NestContextProvider(self._client, self.settings.chatbot_service_token)
+        if self.complaints is None and self._client is not None:
+            self.complaints = NestComplaintSender(self._client, self.settings.chatbot_service_token)
         if self.llm is None:
             self.llm = create_llm(self.settings)
         if self.store is None:

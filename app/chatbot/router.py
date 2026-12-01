@@ -193,6 +193,7 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             max_output_tokens=settings.max_output_tokens,
             history_turns=settings.history_turns,
             metrics=turn_metrics,
+            complaints=settings.complaints_enabled and runtime.complaints is not None,
         )
 
         async def events() -> AsyncIterator[dict]:
@@ -233,6 +234,12 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
                 _log_turn(
                     claims, turn_metrics, status, cost, quick_reply=body.quickReplyId is not None
                 )
+                if turn_metrics.complaints and runtime.complaints is not None:
+                    runtime.run_in_background(
+                        _send_complaints(
+                            runtime, claims, client_message_id, list(turn_metrics.complaints)
+                        )
+                    )
                 if settings.intent_enabled and runtime.intent is not None:
                     runtime.run_in_background(
                         _label_intent(
@@ -249,6 +256,28 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
         return _stream(events())
 
     return router
+
+
+async def _send_complaints(
+    runtime: ChatbotRuntime, claims: ChatClaims, client_message_id: str, complaints: list[dict]
+) -> None:
+    """Kirim keluhan setelah giliran; kegagalan hanya dicatat, balasan tidak berubah."""
+    assert runtime.complaints is not None
+    fields = {
+        'tenant_id': claims.tenant_id,
+        'session_id': claims.session_id,
+        # Tanpa ringkasan: isi keluhan hanya disimpan di Nest.
+        'categories': [complaint['category'] for complaint in complaints],
+    }
+    try:
+        with anyio.fail_after(runtime.settings.nest_timeout_seconds * 3):
+            await runtime.complaints.send(claims, client_message_id, complaints)
+    except Exception as error:  # tugas latar tidak boleh menjatuhkan apa pun
+        logger.error(
+            json.dumps({'msg': 'complaint_send_failed', **fields, 'error': str(error)[:200]})
+        )
+        return
+    logger.info(json.dumps({'msg': 'complaint_sent', **fields}))
 
 
 async def _label_intent(

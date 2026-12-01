@@ -19,7 +19,7 @@ from app.chatbot import (
     register_chatbot_exception_handlers,
 )
 from app.chatbot.llm.base import LLM
-from app.chatbot.nest_client import ContextProvider
+from app.chatbot.nest_client import ComplaintSender, ContextProvider
 from app.chatbot.store import SessionStore
 from app.sentiment import (
     SentimentRuntime,
@@ -36,6 +36,7 @@ def create_app(
     store: SessionStore | None = None,
     sentiment_settings: SentimentSettings | None = None,
     sentiment_runtime: SentimentRuntime | None = None,
+    complaint_sender: ComplaintSender | None = None,
 ) -> FastAPI:
     explicit_settings = settings is not None
     settings = settings or get_settings()
@@ -51,6 +52,7 @@ def create_app(
         llm=llm,
         context_provider=context_provider,
         store=store,
+        complaint_sender=complaint_sender,
     )
     sentiment = sentiment_runtime or SentimentRuntime(sentiment_settings)
 

@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     max_tool_steps: int = 6
     history_turns: int = 10
 
+    # Tool laporkan_keluhan (rencana-intent.md Fase B). Aktifkan setelah endpoint keluhan
+    # Nest (`POST /api/v1/internal/chatbot/complaints`) sudah dirilis.
+    complaints_enabled: bool = False
+
     # Label intent untuk analitik (rencana-intent.md Fase A); tidak memengaruhi balasan.
     # Rollback: ganti pointer S3 atau INTENT_MODEL_PATH lalu panggil reload internal.
     intent_enabled: bool = True

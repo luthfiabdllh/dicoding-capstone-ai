@@ -42,6 +42,8 @@ class TurnMetrics:
     first_text_ms: float | None = None
     # Jumlah pemanggilan tool yang ditulis model sebagai teks lalu dibuang.
     leaked_tool_text: int = 0
+    # Keluhan dari laporkan_keluhan; router mengirimnya ke Nest setelah giliran.
+    complaints: list[dict] = field(default_factory=list)
     total_ms: float = 0.0
     error: str | None = None
 
@@ -61,22 +63,25 @@ async def run_turn(
     max_output_tokens: int,
     history_turns: int,
     metrics: TurnMetrics | None = None,
+    complaints: bool = True,
 ) -> AsyncIterator[dict]:
     metrics = metrics or TurnMetrics()
     started = time.perf_counter()
     state = TurnState(catalog, WorkingCart(catalog, cart_lines), session)
+    state.complaints_enabled = complaints
+    metrics.complaints = state.complaints
     context = turn_context(
         state.cart.describe(), session.upsell_done, catalog.context.tenant.openingStatus
     )
     messages: list[dict] = [
-        {'role': 'system', 'content': system_prompt(catalog)},
+        {'role': 'system', 'content': system_prompt(catalog, complaints=complaints)},
         *session.llm_history(history_turns),
         {
             'role': 'user',
             'content': (f'{context}\n\nPESAN PELANGGAN:\n{message}'),
         },
     ]
-    tools = tool_definitions()
+    tools = tool_definitions(complaints=complaints)
     reply_parts: list[str] = []
     written_quick_replies: list[str] = []
     shown_status: list[str] = []

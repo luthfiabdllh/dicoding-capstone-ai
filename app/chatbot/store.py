@@ -40,6 +40,7 @@ class SessionState:
     history: list[dict] = field(default_factory=list)
     upsell_done: bool = False
     message_count: int = 0
+    complaints_reported: int = 0
 
     def remember(self, user_text: str, assistant_text: str, cards: list[dict]) -> None:
         self.history.append({'role': 'user', 'content': mask_personal_data(user_text), 'cards': []})
@@ -136,6 +137,7 @@ class _Turn:
 class _MemorySession:
     history: list[dict] = field(default_factory=list)
     upsell_done: bool = False
+    complaints_reported: int = 0
     turns: dict[str, _Turn] = field(default_factory=dict)
     created: float = field(default_factory=time.time)
 
@@ -159,6 +161,7 @@ class InMemorySessionStore:
             history=[dict(entry) for entry in stored.history[-2 * history_turns :]],
             upsell_done=stored.upsell_done,
             message_count=len(stored.turns),
+            complaints_reported=stored.complaints_reported,
         )
 
     async def replay(self, claims: ChatClaims, client_message_id: str) -> list[dict] | None:
@@ -195,6 +198,7 @@ class InMemorySessionStore:
         stored.history.append({'role': 'user', 'content': turn.text, 'cards': []})
         stored.history.append(dict(reply))
         stored.upsell_done = record.session.upsell_done
+        stored.complaints_reported = record.session.complaints_reported
 
     async def history(self, claims: ChatClaims) -> list[dict]:
         return [dict(entry) for entry in self._get(claims).history]

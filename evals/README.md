@@ -9,7 +9,7 @@ Set ini menjadi ukuran yang sama untuk menilai prompt, tool, dan model (PRD bagi
 | File | Fungsi |
 |---|---|
 | `fixtures/context.mock.json` | Respons tiruan `GET /internal/chatbot/context` (bentuknya sama dengan endpoint Nest): 20 menu, 4 kategori, 2 menu habis, 7 menu terlaris, teks pengetahuan |
-| `scenarios.yaml` | 50 skenario percakapan beserta hasil yang diharapkan |
+| `scenarios.yaml` | 65 skenario percakapan beserta hasil yang diharapkan |
 | `check_scenarios.py` | Validasi statis: nama menu/opsi ada, keranjang yang diharapkan memenuhi aturan opsi dan batas Nest, kunci dikenal |
 
 ```bash
@@ -51,6 +51,7 @@ Baris keranjang: `{ menu, jumlah, opsi?: [nama pilihan], catatan? }`. Urutan bar
 | `keranjang_berubah: true/false` | Deterministik: ada atau tidak ada event `keranjang_berubah` |
 | `tombol_cepat: true` | Deterministik: ada event `tombol_cepat` |
 | `kartu_menu: false` | Deterministik: tidak ada event `kartu_menu` |
+| `keluhan: true/false` atau `keluhan: { kategori: [...] }` | Deterministik: tool `laporkan_keluhan` dipanggil (dengan salah satu kategori) atau tidak dipanggil pada giliran itu |
 | `kartu_menu: { min, max, berisi, berisi_salah_satu, tidak_berisi, hanya_dari_terlaris }` | Deterministik terhadap id di event `kartu_menu` |
 | `bertanya: [...]` | LLM penilai: balasan menanyakan setiap hal di daftar |
 | `menjawab: [...]` | LLM penilai: balasan memuat setiap fakta di daftar |

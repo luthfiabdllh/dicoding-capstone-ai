@@ -89,6 +89,15 @@ uv run python -m evals.run_evals --provider gemini --only E05,E17,E47 --no-judge
 
 Laporan ditulis ke `evals/results/` (JSON lengkap + ringkasan Markdown): persentase lulus per kategori, latensi teks pertama p50/p95, token, dan perkiraan biaya bila `--price-in/--price-out` diisi. Nama model dan harga harus dicek ke halaman resmi penyedia saat uji karena sering berubah. Format skenario dijelaskan di `evals/README.md`.
 
+## Label intent (beta)
+
+Setiap pesan pelanggan diberi label intent untuk dasbor (`kontrak-chatbot.md` 5.8) setelah giliran selesai, di latar belakang: aturan dari tool agen, lalu model ringan (`docs/intent/model-card.md`), lalu LLM untuk sisanya. Pelabelan tidak memengaruhi balasan; galatnya hanya dicatat.
+
+- Lokal: `INTENT_MODEL_PATH=artifacts/intent-v1.1.0` setelah `scripts/train_intent.py`. Tanpa model, pelabelan tetap jalan lewat aturan + LLM.
+- Produksi: model diunduh dari `intent/models/latest.json` di bucket artefak (kredensial `SENTIMENT_S3_*` dipakai bila `INTENT_S3_*` kosong). Rollback: ganti pointer lalu `POST /v1/internal/intent/reload`.
+- Extra `chatbot` memuat scikit-learn, joblib, dan boto3, jadi image `MODULE_EXTRAS=chatbot` juga bisa memuat model intent.
+- Contoh sulit dan sampel acak masuk `chatbot.intent_review_queue` (disamarkan, 90 hari) untuk validasi tim DS.
+
 ## Batasan saat ini
 
 - **Batas laju per IP ada di Nest, bukan di sini.** Frontend memanggil layanan ini lewat proxy Nest (`kontrak-chatbot.md` 5.6), sehingga semua permintaan datang dari IP Nest. Layanan ini hanya menegakkan batas per sesi dan "satu giliran berjalan" (di Postgres, berlaku lintas container). Jangan membuka layanan ini langsung ke publik.

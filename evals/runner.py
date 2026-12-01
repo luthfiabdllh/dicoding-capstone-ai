@@ -14,6 +14,8 @@ import yaml
 from app.chatbot.agent import TurnMetrics, run_turn
 from app.chatbot.cart import CartError, CartLine, WorkingCart, cart_line_id
 from app.chatbot.catalog import Catalog, ChatContext
+from app.chatbot.intent import IntentResult
+from app.chatbot.intent_service import IntentLabeler
 from app.chatbot.llm.base import LLM
 from app.chatbot.store import SessionState
 from app.chatbot.tools import TOOLS
@@ -37,6 +39,8 @@ class TurnRecord:
     text: str
     events: list[dict]
     metrics: TurnMetrics
+    # Label intent alur produksi untuk giliran ini (None bila pelabel tidak dipakai).
+    intent: IntentResult | None = None
 
 
 @dataclass
@@ -166,9 +170,25 @@ def invalid_lines(catalog: Catalog, lines: list[CartLine]) -> list[str]:
 
 
 def check_turn(
-    expect: dict, events: list[dict], context: ChatContext, names: NameIndex
+    expect: dict,
+    events: list[dict],
+    context: ChatContext,
+    names: NameIndex,
+    complaints: list[dict] | None = None,
 ) -> list[str]:
     failures = []
+    rule = expect.get('keluhan')
+    reported = complaints or []
+    if rule is False and reported:
+        failures.append(f'keluhan seharusnya tidak dilaporkan: {reported[0]["category"]}')
+    elif rule is not None and rule is not False:
+        if not reported:
+            failures.append('keluhan seharusnya dilaporkan')
+        elif isinstance(rule, dict) and rule.get('kategori'):
+            if reported[0]['category'] not in rule['kategori']:
+                failures.append(
+                    f'kategori keluhan {reported[0]["category"]}, diharapkan {rule["kategori"]}'
+                )
     kinds = [item['event'] for item in events]
     if 'galat' in kinds:
         failures.append('balasan berakhir dengan galat')
@@ -230,6 +250,7 @@ async def run_scenario(
     *,
     max_steps: int = 6,
     max_output_tokens: int = 2000,
+    labeler: IntentLabeler | None = None,
 ) -> ScenarioResult:
     context = ChatContext.model_validate(deep_merge(base_context, scenario.get('konteks', {})))
     catalog = Catalog(context)
@@ -262,15 +283,26 @@ async def run_scenario(
             )
         ]
         text = ''.join(item['data']['delta'] for item in events if item['event'] == 'teks')
+        intent = None
+        if labeler is not None:
+            previous = result.turns[-1].text if result.turns else ''
+            menu_names = tuple(item.name for item in catalog.ordered())
+            intent = await labeler.label(
+                list(metrics.tools), previous, turn['pengguna'], menu_names, text
+            )
         result.turns.append(
-            TurnRecord(turn['pengguna'], turn.get('aksi_ui', []), text.strip(), events, metrics)
+            TurnRecord(
+                turn['pengguna'], turn.get('aksi_ui', []), text.strip(), events, metrics, intent
+            )
         )
         for item in events:
             if item['event'] == 'keranjang_berubah':
                 cart = apply_operations(cart, item['data']['operasi'])
         result.failures += [
             f'giliran {index}: {failure}'
-            for failure in check_turn(turn.get('harap') or {}, events, context, names)
+            for failure in check_turn(
+                turn.get('harap') or {}, events, context, names, metrics.complaints
+            )
         ]
         result.failures += [
             f'giliran {index}: keranjang tidak valid: {problem}'

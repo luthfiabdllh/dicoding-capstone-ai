@@ -23,7 +23,8 @@ from app.chatbot.config import Settings
 from app.chatbot.metrics import MetricsRequest, collect_metrics
 from app.chatbot.nest_client import UpstreamError
 from app.chatbot.runtime import ChatbotRuntime
-from app.chatbot.store import SessionStore, StoreError, TurnRecord
+from app.chatbot.store import IntentReview, SessionStore, StoreError, TurnRecord
+from app.core.artifacts import ArtifactError
 from app.core.logging import configure_json_logger
 from app.core.security import safe_token_equal
 
@@ -96,20 +97,45 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             ]
         }
 
-    @router.post('/v1/internal/metrics')
-    async def metrics(request: Request, body: MetricsRequest) -> dict:
-        # Hanya Nest yang memanggil ini (kontrak-chatbot.md 5.7); isinya angka, tanpa teks.
+    def require_service_token(request: Request) -> None:
         expected = settings.chatbot_service_token
         given = request.headers.get('x-service-token', '')
         if not expected or not given or not safe_token_equal(given, expected):
             raise ApiError(401, 'SERVICE_TOKEN_INVALID', 'Token layanan tidak valid.')
+
+    @router.post('/v1/internal/metrics')
+    async def metrics(request: Request, body: MetricsRequest) -> dict:
+        # Hanya Nest yang memanggil ini (kontrak-chatbot.md 5.7); isinya angka, tanpa teks.
+        require_service_token(request)
         engine = getattr(runtime.store, 'engine', None)
         if engine is None:
             raise ApiError(503, 'METRICS_UNAVAILABLE', 'Metrik membutuhkan DATABASE_URL.')
         try:
-            return await collect_metrics(engine, body)
+            result = await collect_metrics(engine, body)
         except SQLAlchemyError as error:
             raise StoreError(error.__class__.__name__) from error
+        # Tanda beta dilepas lewat konfigurasi setelah validasi Fase V terpenuhi.
+        for aggregate in [*result['tenants'], result['combined']]:
+            if aggregate is not None:
+                aggregate['intents']['beta'] = settings.intent_beta
+        return result
+
+    @router.post('/v1/internal/intent/reload')
+    async def reload_intent(request: Request) -> dict:
+        # Rollback model: ganti pointer S3 (atau INTENT_MODEL_PATH), lalu panggil ini.
+        require_service_token(request)
+        if runtime.intent is None or not settings.intent_enabled:
+            raise ApiError(503, 'INTENT_DISABLED', 'Pelabelan intent dinonaktifkan.')
+        try:
+            loaded = await runtime.intent.reload()
+        except ArtifactError as error:
+            logger.error(json.dumps({'msg': 'intent_reload_failed', 'error': str(error)}))
+            raise ApiError(503, 'MODEL_UNAVAILABLE', 'Model intent gagal dimuat.') from error
+        return {
+            'status': 'reloaded',
+            'modelVersion': loaded.manifest.model_version,
+            'source': loaded.source,
+        }
 
     @router.post('/v1/chat/messages')
     async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
@@ -151,10 +177,20 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
         ):
             raise ApiError(409, 'TURN_IN_PROGRESS', 'Tunggu balasan sebelumnya selesai.')
 
+        catalog = Catalog(context)
+        # Diambil sebelum giliran berjalan: agen menambah riwayat sesi selama giliran.
+        previous_reply = next(
+            (
+                entry['content']
+                for entry in reversed(session.history)
+                if entry['role'] == 'assistant'
+            ),
+            '',
+        )
         turn_metrics = TurnMetrics()
         source = run_turn(
             runtime.llm,
-            Catalog(context),
+            catalog,
             session,
             body.cart,
             message,
@@ -162,6 +198,7 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             max_output_tokens=settings.max_output_tokens,
             history_turns=settings.history_turns,
             metrics=turn_metrics,
+            complaints=settings.complaints_enabled and runtime.complaints is not None,
         )
 
         async def events() -> AsyncIterator[dict]:
@@ -202,10 +239,116 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
                 _log_turn(
                     claims, turn_metrics, status, cost, quick_reply=body.quickReplyId is not None
                 )
+                if turn_metrics.complaints and runtime.complaints is not None:
+                    runtime.run_in_background(
+                        _send_complaints(
+                            runtime, claims, client_message_id, list(turn_metrics.complaints)
+                        )
+                    )
+                if settings.intent_enabled and runtime.intent is not None:
+                    runtime.run_in_background(
+                        _label_intent(
+                            runtime,
+                            claims,
+                            client_message_id,
+                            list(turn_metrics.tools),
+                            previous_reply,
+                            message,
+                            tuple(item.name for item in catalog.ordered()),
+                            ''.join(
+                                item['data']['delta']
+                                for item in recorded
+                                if item['event'] == 'teks'
+                            ),
+                        )
+                    )
 
         return _stream(events())
 
     return router
+
+
+async def _send_complaints(
+    runtime: ChatbotRuntime, claims: ChatClaims, client_message_id: str, complaints: list[dict]
+) -> None:
+    """Kirim keluhan setelah giliran; kegagalan hanya dicatat, balasan tidak berubah."""
+    assert runtime.complaints is not None
+    fields = {
+        'tenant_id': claims.tenant_id,
+        'session_id': claims.session_id,
+        # Tanpa ringkasan: isi keluhan hanya disimpan di Nest.
+        'categories': [complaint['category'] for complaint in complaints],
+    }
+    try:
+        with anyio.fail_after(runtime.settings.nest_timeout_seconds * 3):
+            await runtime.complaints.send(claims, client_message_id, complaints)
+    except Exception as error:  # tugas latar tidak boleh menjatuhkan apa pun
+        logger.error(
+            json.dumps({'msg': 'complaint_send_failed', **fields, 'error': str(error)[:200]})
+        )
+        return
+    logger.info(json.dumps({'msg': 'complaint_sent', **fields}))
+
+
+async def _label_intent(
+    runtime: ChatbotRuntime,
+    claims: ChatClaims,
+    client_message_id: str,
+    tools: list[str],
+    previous: str,
+    message: str,
+    menu_names: tuple[str, ...],
+    reply: str,
+) -> None:
+    """Label intent setelah giliran; galat apa pun hanya dicatat, tidak memengaruhi chat."""
+    assert runtime.intent is not None and runtime.store is not None
+    settings = runtime.settings
+    try:
+        with anyio.fail_after(settings.intent_timeout_seconds):
+            result = await runtime.intent.label(tools, previous, message, menu_names, reply)
+            if result is None:
+                logger.info(json.dumps({'msg': 'chat_intent', 'intent': None}))
+                return
+            review = (
+                IntentReview(
+                    previous, message, result.review_reason, settings.intent_review_daily_limit
+                )
+                if result.review_reason
+                else None
+            )
+            await runtime.store.set_intent(claims, client_message_id, result, review)
+    except Exception as error:  # tugas latar tidak boleh menjatuhkan apa pun
+        logger.error(
+            json.dumps(
+                {
+                    'msg': 'chat_intent_failed',
+                    'tenant_id': claims.tenant_id,
+                    'session_id': claims.session_id,
+                    'error': error.__class__.__name__,
+                }
+            )
+        )
+        return
+    # Tanpa isi pesan, sama seperti chat_turn.
+    logger.info(
+        json.dumps(
+            {
+                'msg': 'chat_intent',
+                'tenant_id': claims.tenant_id,
+                'session_id': claims.session_id,
+                'intent': result.intent,
+                'intent_source': result.source,
+                'confidence': result.confidence,
+                'model_version': result.model_version,
+                'tokens_in': result.tokens_in,
+                'tokens_out': result.tokens_out,
+                'review': result.review_reason,
+                'secondary': list(result.secondary),
+                'topic': result.topic,
+                'unanswered': result.unanswered,
+            }
+        )
+    )
 
 
 def _stream(source: AsyncIterator[dict]) -> StreamingResponse:

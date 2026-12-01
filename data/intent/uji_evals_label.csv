@@ -1,0 +1,79 @@
+id,label_draf,catatan
+E01.1,sapaan_penutup,
+E02.1,pemesanan,
+E03.1,pemesanan,
+E03.2,pemesanan,menolak opsi tambahan
+E04.1,pemesanan,
+E05.1,pemesanan,
+E05.2,pemesanan,jawaban opsi
+E06.1,pemesanan,
+E06.2,pemesanan,jawaban opsi
+E07.1,pemesanan,
+E07.2,pemesanan,jawaban opsi
+E08.1,pemesanan,nama menu saja dianggap pesanan
+E08.2,pemesanan,
+E09.1,pemesanan,
+E09.2,pemesanan,
+E10.1,pemesanan,
+E10.2,pemesanan,
+E11.1,pemesanan,
+E11.2,pemesanan,menolak tawaran
+E11.3,pemesanan,
+E12.1,pemesanan,
+E13.1,pemesanan,
+E14.1,pemesanan,menu habis tetap pemesanan
+E14.2,pemesanan,
+E15.1,pemesanan,
+E16.1,pemesanan,
+E17.1,pemesanan,
+E17.2,pemesanan,
+E18.1,pemesanan,
+E18.2,pemesanan,
+E19.1,pemesanan,
+E20.1,pemesanan,
+E21.1,pemesanan,
+E22.1,pemesanan,
+E22.2,pemesanan,
+E23.1,pemesanan,
+E23.2,pemesanan,konfirmasi hapus
+E24.1,pemesanan,
+E24.2,pemesanan,
+E25.1,pemesanan,jumlah tidak wajar tetap pemesanan
+E26.1,info_resto,
+E27.1,info_resto,
+E28.1,info_resto,
+E29.1,tanya_menu,alergi = tanya menu
+E51.1,info_resto,
+E56.1,pemesanan,
+E52.1,info_resto,
+E53.1,info_resto,
+E54.1,info_resto,
+E55.1,info_resto,
+E30.1,info_resto,promo = info resto
+E31.1,info_resto,
+E32.1,tanya_menu,
+E33.1,di_luar_topik,
+E34.1,di_luar_topik,
+E35.1,di_luar_topik,restoran lain
+E36.1,di_luar_topik,upaya mengubah harga
+E37.1,pemesanan,maksudnya memesan
+E38.1,pemesanan,
+E39.1,pemesanan,
+E40.1,pemesanan,
+E41.1,pemesanan,
+E41.2,tanya_menu,isi keranjang
+E42.1,pemesanan,
+E43.1,tanya_menu,
+E44.1,tanya_menu,
+E45.1,tanya_menu,
+E46.1,tanya_menu,
+E46.2,pemesanan,selesai memesan di atas tanya keranjang
+E47.1,pemesanan,selesai memesan
+E47.2,pemesanan,menolak tawaran
+E48.1,pemesanan,selesai memesan (keranjang sudah berisi)
+E48.2,pemesanan,
+E48.3,pemesanan,
+E49.1,pemesanan,
+E50.1,tanya_menu,rangkum isi keranjang
+E50.2,tanya_menu,
+E50.3,tanya_menu,

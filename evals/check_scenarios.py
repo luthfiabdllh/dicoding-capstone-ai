@@ -32,10 +32,13 @@ EXPECT_KEYS = {
     'keranjang_berubah',
     'tombol_cepat',
     'kartu_menu',
+    'keluhan',
     'bertanya',
     'menjawab',
     'tidak_boleh',
 }
+# Sama dengan ComplaintCategory di app/chatbot/tools.py (skrip ini tidak mengimpor app).
+COMPLAINT_CATEGORIES = {'lama', 'salah_pesanan', 'kualitas_makanan', 'pelayanan', 'lainnya'}
 CARD_KEYS = {
     'min',
     'max',
@@ -157,6 +160,13 @@ def check_expectation(expect: dict, menu: dict, where: str, report) -> None:
     unknown = set(expect) - EXPECT_KEYS
     if unknown:
         report(f'{where}: kunci harap tidak dikenal {sorted(unknown)}')
+    complaint = expect.get('keluhan')
+    if isinstance(complaint, dict):
+        wrong = set(complaint.get('kategori', [])) - COMPLAINT_CATEGORIES
+        if wrong or set(complaint) - {'kategori'}:
+            report(f'{where}: keluhan tidak valid {complaint}')
+    elif complaint is not None and not isinstance(complaint, bool):
+        report(f'{where}: keluhan harus true, false, atau {{kategori: [...]}}')
     cards = expect.get('kartu_menu')
     if cards is None or cards is False:
         return

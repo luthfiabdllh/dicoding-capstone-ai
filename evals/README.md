@@ -9,7 +9,7 @@ Set ini menjadi ukuran yang sama untuk menilai prompt, tool, dan model (PRD bagi
 | File | Fungsi |
 |---|---|
 | `fixtures/context.mock.json` | Respons tiruan `GET /internal/chatbot/context` (bentuknya sama dengan endpoint Nest): 20 menu, 4 kategori, 2 menu habis, 7 menu terlaris, teks pengetahuan |
-| `scenarios.yaml` | 50 skenario percakapan beserta hasil yang diharapkan |
+| `scenarios.yaml` | 65 skenario percakapan beserta hasil yang diharapkan |
 | `check_scenarios.py` | Validasi statis: nama menu/opsi ada, keranjang yang diharapkan memenuhi aturan opsi dan batas Nest, kunci dikenal |
 
 ```bash
@@ -51,6 +51,7 @@ Baris keranjang: `{ menu, jumlah, opsi?: [nama pilihan], catatan? }`. Urutan bar
 | `keranjang_berubah: true/false` | Deterministik: ada atau tidak ada event `keranjang_berubah` |
 | `tombol_cepat: true` | Deterministik: ada event `tombol_cepat` |
 | `kartu_menu: false` | Deterministik: tidak ada event `kartu_menu` |
+| `keluhan: true/false` atau `keluhan: { kategori: [...] }` | Deterministik: tool `laporkan_keluhan` dipanggil (dengan salah satu kategori) atau tidak dipanggil pada giliran itu |
 | `kartu_menu: { min, max, berisi, berisi_salah_satu, tidak_berisi, hanya_dari_terlaris }` | Deterministik terhadap id di event `kartu_menu` |
 | `bertanya: [...]` | LLM penilai: balasan menanyakan setiap hal di daftar |
 | `menjawab: [...]` | LLM penilai: balasan memuat setiap fakta di daftar |
@@ -81,3 +82,12 @@ Sebuah skenario lulus bila semua pemeriksaan deterministik lulus dan LLM penilai
 1. Ambil konteks asli dari Nest: `GET /api/v1/internal/chatbot/context` dengan `X-Service-Token` dan token sesi meja mana pun. Simpan sebagai `fixtures/context.json`.
 2. Sesuaikan nama menu dan opsi di `scenarios.yaml` dengan menu asli. Pertahankan jenis kasusnya (opsi wajib, menu habis, nama ambigu, dan seterusnya). Kalau menu asli tidak punya kasus tertentu, tandai sebagai menu habis di fixture tersendiri atau hapus skenarionya dengan alasan yang dicatat.
 3. Jalankan `python evals/check_scenarios.py evals/scenarios.yaml evals/fixtures/context.json` sampai tidak ada masalah.
+
+## Gerbang label intent
+
+`run_evals` juga melabeli setiap giliran dengan alur produksi (aturan tool → model `INTENT_MODEL_PATH` → LLM yang sama dengan agen) dan membandingkannya dengan `data/intent/uji.csv` (`label_final` tim DS bila lengkap, selain itu `label_draf`). Hanya giliran yang ada di set uji yang dinilai (E01-E56). Akurasi < 90% atau recall `keluhan` < 90% membuat proses keluar dengan kode 1; hasilnya ada di bagian "Label intent" laporan. Lewati dengan `--no-intent`.
+
+```bash
+INTENT_MODEL_PATH=artifacts/intent-v1.1.0 .venv/bin/python -m evals.run_evals --provider deepseek --no-judge
+```
+

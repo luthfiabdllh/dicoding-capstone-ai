@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -350,10 +350,15 @@ all = [
 chatbot = [
     { name = "alembic" },
     { name = "asyncpg" },
+    { name = "boto3" },
     { name = "httpx" },
+    { name = "joblib" },
+    { name = "numpy" },
     { name = "openai" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pyyaml" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 sentiment = [
@@ -378,13 +383,16 @@ requires-dist = [
     { name = "asyncpg", marker = "extra == 'all'", specifier = ">=0.32.0" },
     { name = "asyncpg", marker = "extra == 'chatbot'", specifier = ">=0.32.0" },
     { name = "boto3", marker = "extra == 'all'", specifier = ">=1.37.0" },
+    { name = "boto3", marker = "extra == 'chatbot'", specifier = ">=1.37.0" },
     { name = "boto3", marker = "extra == 'sentiment'", specifier = ">=1.37.0" },
     { name = "fastapi", specifier = ">=0.163.1" },
     { name = "httpx", marker = "extra == 'all'", specifier = ">=0.28.1" },
     { name = "httpx", marker = "extra == 'chatbot'", specifier = ">=0.28.1" },
     { name = "joblib", marker = "extra == 'all'", specifier = ">=1.4.2" },
+    { name = "joblib", marker = "extra == 'chatbot'", specifier = ">=1.4.2" },
     { name = "joblib", marker = "extra == 'sentiment'", specifier = ">=1.4.2" },
     { name = "numpy", marker = "extra == 'all'", specifier = ">=2.2.0" },
+    { name = "numpy", marker = "extra == 'chatbot'", specifier = ">=2.2.0" },
     { name = "numpy", marker = "extra == 'sentiment'", specifier = ">=2.2.0" },
     { name = "openai", marker = "extra == 'all'", specifier = ">=3.51.0" },
     { name = "openai", marker = "extra == 'chatbot'", specifier = ">=3.51.0" },
@@ -395,8 +403,10 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'all'", specifier = ">=6.0.3" },
     { name = "pyyaml", marker = "extra == 'chatbot'", specifier = ">=6.0.3" },
     { name = "scikit-learn", marker = "extra == 'all'", specifier = ">=1.6.1,<2.0" },
+    { name = "scikit-learn", marker = "extra == 'chatbot'", specifier = ">=1.6.1,<2.0" },
     { name = "scikit-learn", marker = "extra == 'sentiment'", specifier = ">=1.6.1,<2.0" },
     { name = "scipy", marker = "extra == 'all'", specifier = ">=1.15.0" },
+    { name = "scipy", marker = "extra == 'chatbot'", specifier = ">=1.15.0" },
     { name = "scipy", marker = "extra == 'sentiment'", specifier = ">=1.15.0" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'all'", specifier = ">=2.1.8" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'chatbot'", specifier = ">=2.1.8" },

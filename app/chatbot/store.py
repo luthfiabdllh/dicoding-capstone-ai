@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from app.chatbot.auth import ChatClaims
+from app.chatbot.intent import IntentResult
 
 _PHONE = re.compile(r'(?<!\d)(\+?\d[\d\s-]{7,}\d)(?!\d)')
 # Giliran `pending` lebih tua dari ini dianggap terputus (container mati di tengah giliran).
@@ -39,6 +40,7 @@ class SessionState:
     history: list[dict] = field(default_factory=list)
     upsell_done: bool = False
     message_count: int = 0
+    complaints_reported: int = 0
 
     def remember(self, user_text: str, assistant_text: str, cards: list[dict]) -> None:
         self.history.append({'role': 'user', 'content': mask_personal_data(user_text), 'cards': []})
@@ -82,6 +84,16 @@ class TurnRecord:
         return self.session.history[-1]
 
 
+@dataclass(frozen=True)
+class IntentReview:
+    """Contoh untuk antrean validasi tim DS; teks disamarkan saat disimpan."""
+
+    previous: str
+    message: str
+    reason: str  # sulit | acak
+    daily_limit: int
+
+
 class SessionStore(Protocol):
     async def load(self, claims: ChatClaims, history_turns: int) -> SessionState: ...
 
@@ -99,6 +111,18 @@ class SessionStore(Protocol):
 
     async def purge(self, retention_days: int) -> int: ...
 
+    async def set_intent(
+        self,
+        claims: ChatClaims,
+        client_message_id: str,
+        result: IntentResult,
+        review: IntentReview | None = None,
+    ) -> None:
+        """Simpan label pada pesan pelanggan; `review` dimasukkan ke antrean contoh."""
+        ...
+
+    async def purge_reviews(self, retention_days: int) -> int: ...
+
 
 @dataclass
 class _Turn:
@@ -106,12 +130,14 @@ class _Turn:
     status: str
     started: float
     events: list[dict] = field(default_factory=list)
+    intent: IntentResult | None = None
 
 
 @dataclass
 class _MemorySession:
     history: list[dict] = field(default_factory=list)
     upsell_done: bool = False
+    complaints_reported: int = 0
     turns: dict[str, _Turn] = field(default_factory=dict)
     created: float = field(default_factory=time.time)
 
@@ -119,6 +145,7 @@ class _MemorySession:
 class InMemorySessionStore:
     def __init__(self) -> None:
         self._sessions: dict[tuple[str, str, str], _MemorySession] = {}
+        self.reviews: list[tuple[str, IntentResult, IntentReview, float]] = []
 
     def _get(self, claims: ChatClaims) -> _MemorySession:
         # Kunci memuat tenant dan meja dari token, sehingga sesi tenant lain tidak terbaca.
@@ -134,6 +161,7 @@ class InMemorySessionStore:
             history=[dict(entry) for entry in stored.history[-2 * history_turns :]],
             upsell_done=stored.upsell_done,
             message_count=len(stored.turns),
+            complaints_reported=stored.complaints_reported,
         )
 
     async def replay(self, claims: ChatClaims, client_message_id: str) -> list[dict] | None:
@@ -170,6 +198,7 @@ class InMemorySessionStore:
         stored.history.append({'role': 'user', 'content': turn.text, 'cards': []})
         stored.history.append(dict(reply))
         stored.upsell_done = record.session.upsell_done
+        stored.complaints_reported = record.session.complaints_reported
 
     async def history(self, claims: ChatClaims) -> list[dict]:
         return [dict(entry) for entry in self._get(claims).history]
@@ -180,3 +209,33 @@ class InMemorySessionStore:
         for key in old:
             del self._sessions[key]
         return len(old)
+
+    async def set_intent(
+        self,
+        claims: ChatClaims,
+        client_message_id: str,
+        result: IntentResult,
+        review: IntentReview | None = None,
+    ) -> None:
+        turn = self._get(claims).turns.get(client_message_id)
+        if turn is None:
+            return
+        turn.intent = result
+        today = sum(
+            tenant == claims.tenant_id and time.time() - created < 86400
+            for tenant, _, _, created in self.reviews
+        )
+        if review is not None and today < review.daily_limit:
+            masked = IntentReview(
+                mask_personal_data(review.previous),
+                mask_personal_data(review.message),
+                review.reason,
+                review.daily_limit,
+            )
+            self.reviews.append((claims.tenant_id, result, masked, time.time()))
+
+    async def purge_reviews(self, retention_days: int) -> int:
+        limit = time.time() - retention_days * 86400
+        kept = [entry for entry in self.reviews if entry[3] >= limit]
+        removed, self.reviews = len(self.reviews) - len(kept), kept
+        return removed

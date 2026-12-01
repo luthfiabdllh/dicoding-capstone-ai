@@ -16,6 +16,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     MetaData,
@@ -30,13 +31,15 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy import text as sql_text
-from sqlalchemy.dialects.postgresql import JSONB, UUID, insert
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID, insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.chatbot.auth import ChatAuthError, ChatClaims
+from app.chatbot.intent import INTENT_VERSION, IntentResult
 from app.chatbot.store import (
     STALE_TURN_SECONDS,
+    IntentReview,
     SessionState,
     StoreError,
     TurnRecord,
@@ -54,6 +57,7 @@ sessions = Table(
     Column('tenant_id', UUID(as_uuid=False), nullable=False),
     Column('table_id', UUID(as_uuid=False), nullable=False),
     Column('upsell_done', Boolean, nullable=False, server_default='false'),
+    Column('complaints_reported', Integer, nullable=False, server_default='0'),
     Column('created_at', DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
@@ -81,6 +85,36 @@ messages = Table(
     Column('latency_ms', Integer),
     Column('first_text_ms', Integer),
     Column('quick_reply', Boolean, nullable=False, server_default='false'),
+    Column('intent', Text),
+    Column('intent_source', Text),
+    Column('intent_version', Text),
+    Column('intent_model_version', Text),
+    Column('intent_confidence', Float),
+    Column('intent_tokens_in', Integer, nullable=False, server_default='0'),
+    Column('intent_tokens_out', Integer, nullable=False, server_default='0'),
+    Column('intent_cost_estimate', Numeric(12, 6), nullable=False, server_default='0'),
+    Column('intent_secondary', ARRAY(Text), nullable=False, server_default='{}'),
+    Column('intent_topic', Text),
+    Column('intent_unanswered', Boolean, nullable=False, server_default='false'),
+    Column('created_at', DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+intent_review_queue = Table(
+    'intent_review_queue',
+    metadata,
+    Column('id', BigInteger, primary_key=True, autoincrement=True),
+    Column('tenant_id', UUID(as_uuid=False), nullable=False),
+    Column('session_id', UUID(as_uuid=False), nullable=False),
+    Column('client_message_id', UUID(as_uuid=False), nullable=False),
+    Column('previous', Text, nullable=False, server_default=''),
+    Column('message', Text, nullable=False),
+    Column('intent', Text, nullable=False),
+    Column('intent_source', Text, nullable=False),
+    Column('model_version', Text),
+    Column('model_intent', Text),
+    Column('model_confidence', Float),
+    Column('llm_intent', Text),
+    Column('reason', Text, nullable=False),
     Column('created_at', DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
@@ -138,14 +172,16 @@ class PostgresSessionStore:
                 .values(id=claims.session_id, tenant_id=claims.tenant_id, table_id=claims.table_id)
                 .on_conflict_do_nothing(index_elements=['id'])
             )
-            upsell_done = await connection.scalar(
-                select(sessions.c.upsell_done).where(
-                    sessions.c.id == claims.session_id,
-                    sessions.c.tenant_id == claims.tenant_id,
-                    sessions.c.table_id == claims.table_id,
+            stored = (
+                await connection.execute(
+                    select(sessions.c.upsell_done, sessions.c.complaints_reported).where(
+                        sessions.c.id == claims.session_id,
+                        sessions.c.tenant_id == claims.tenant_id,
+                        sessions.c.table_id == claims.table_id,
+                    )
                 )
-            )
-            if upsell_done is None:
+            ).first()
+            if stored is None:
                 # Id sesi sudah dipakai tenant/meja lain: jangan pernah dibaca lintas tenant.
                 raise ChatAuthError('TOKEN_INVALID', 'Sesi tidak valid.')
             count = await connection.scalar(
@@ -167,8 +203,9 @@ class PostgresSessionStore:
                 {'role': row.role, 'content': row.content, 'cards': row.cards}
                 for row in reversed(rows)
             ],
-            upsell_done=upsell_done,
+            upsell_done=stored.upsell_done,
             message_count=count or 0,
+            complaints_reported=stored.complaints_reported,
         )
 
     @_store_errors
@@ -271,7 +308,10 @@ class PostgresSessionStore:
             await connection.execute(
                 update(sessions)
                 .where(sessions.c.id == claims.session_id, sessions.c.tenant_id == claims.tenant_id)
-                .values(upsell_done=record.session.upsell_done)
+                .values(
+                    upsell_done=record.session.upsell_done,
+                    complaints_reported=record.session.complaints_reported,
+                )
             )
 
     @_store_errors
@@ -291,4 +331,72 @@ class PostgresSessionStore:
             result = await connection.execute(delete(sessions).where(sessions.c.created_at < limit))
             # Sesi yang dibuat dalam masa simpan tetap kehilangan pesan yang sudah lewat batas.
             await connection.execute(delete(messages).where(messages.c.created_at < limit))
+            return result.rowcount
+
+    @_store_errors
+    async def set_intent(
+        self,
+        claims: ChatClaims,
+        client_message_id: str,
+        result: IntentResult,
+        review: IntentReview | None = None,
+    ) -> None:
+        async with self.engine.begin() as connection:
+            updated = await connection.execute(
+                update(messages)
+                .where(
+                    _owned(claims),
+                    messages.c.client_message_id == client_message_id,
+                    messages.c.role == 'user',
+                )
+                .values(
+                    intent=result.intent,
+                    intent_source=result.source,
+                    intent_version=INTENT_VERSION,
+                    intent_model_version=result.model_version,
+                    intent_confidence=result.confidence,
+                    intent_tokens_in=result.tokens_in,
+                    intent_tokens_out=result.tokens_out,
+                    intent_cost_estimate=result.cost_usd,
+                    intent_secondary=list(result.secondary),
+                    intent_topic=result.topic,
+                    intent_unanswered=result.unanswered,
+                )
+            )
+            if updated.rowcount == 0 or review is None:
+                return
+            today = await connection.scalar(
+                select(func.count()).where(
+                    intent_review_queue.c.tenant_id == claims.tenant_id,
+                    intent_review_queue.c.created_at >= func.now() - timedelta(days=1),
+                )
+            )
+            if (today or 0) >= review.daily_limit:
+                return
+            await connection.execute(
+                insert(intent_review_queue)
+                .values(
+                    tenant_id=claims.tenant_id,
+                    session_id=claims.session_id,
+                    client_message_id=client_message_id,
+                    previous=mask_personal_data(review.previous)[:MAX_CONTENT],
+                    message=mask_personal_data(review.message)[:MAX_CONTENT],
+                    intent=result.intent,
+                    intent_source=result.source,
+                    model_version=result.model_version,
+                    model_intent=result.model_intent,
+                    model_confidence=result.model_confidence,
+                    llm_intent=result.llm_intent,
+                    reason=review.reason,
+                )
+                .on_conflict_do_nothing(index_elements=['session_id', 'client_message_id'])
+            )
+
+    @_store_errors
+    async def purge_reviews(self, retention_days: int) -> int:
+        limit = func.now() - timedelta(days=retention_days)
+        async with self.engine.begin() as connection:
+            result = await connection.execute(
+                delete(intent_review_queue).where(intent_review_queue.c.created_at < limit)
+            )
             return result.rowcount

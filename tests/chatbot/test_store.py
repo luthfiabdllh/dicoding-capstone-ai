@@ -62,6 +62,7 @@ async def test_completed_turns_build_history_and_can_be_replayed(store):
         session = await store.load(me, history_turns=10)
         assert await store.begin_turn(me, message_id, f'pesan {number}')
         session.upsell_done = number == 2
+        session.complaints_reported = number
         record = completed(message_id, session, f'balasan {number}', [card] if number else [])
         await store.finish_turn(me, record)
 
@@ -69,6 +70,7 @@ async def test_completed_turns_build_history_and_can_be_replayed(store):
     history = await store.history(me)
 
     assert session.message_count == 3 and session.upsell_done
+    assert session.complaints_reported == 2
     assert [entry['content'] for entry in session.history] == [
         'pesan 1',
         'balasan 1',

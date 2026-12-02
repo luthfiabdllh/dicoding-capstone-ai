@@ -1,6 +1,8 @@
 import json
 import sys
 
+import pytest
+
 from app.chatbot.cart import WorkingCart
 from app.chatbot.catalog import Catalog
 from app.chatbot.llm.fake import FakeLLM, Step
@@ -154,3 +156,22 @@ def test_tool_names_in_reply_text_fail(catalog):
     failures = check_turn({}, events, load_context(), NameIndex(catalog))
 
     assert failures == ["nama tool bocor ke teks: ['tombol_cepat']"]
+
+
+async def test_scenario_recommender_filters_unavailable_curation_and_can_fail():
+    from evals.runner import scenario_recommender
+
+    context = load_context()
+    names = NameIndex(Catalog(context))
+    soto = names.menu_id('Soto Ayam')
+    fetch = scenario_recommender(
+        {'pendamping': {'Soto Ayam': ['Teh Tarik', 'Air Mineral']}}, context, names
+    )
+    items = await fetch('chat_tambahan', [soto])
+    assert items[0]['menuItemId'] == names.menu_id('Air Mineral')
+    assert items[0]['source'] == 'kurasi'
+    assert names.menu_id('Teh Tarik') not in [item['menuItemId'] for item in items]
+    assert scenario_recommender(None, context, names) is None
+    broken = scenario_recommender({'mati': True}, context, names)
+    with pytest.raises(RuntimeError):
+        await broken('chat', [])

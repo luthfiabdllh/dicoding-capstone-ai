@@ -19,8 +19,10 @@ from app.chatbot.tools import (
     TOOL_STATUS,
     TOOLS,
     QuickReplyArgs,
+    Recommender,
     TurnState,
     execute_tool,
+    prefetch_recommendations,
     tombol_cepat,
     tool_definitions,
 )
@@ -64,11 +66,13 @@ async def run_turn(
     history_turns: int,
     metrics: TurnMetrics | None = None,
     complaints: bool = True,
+    recommender: Recommender | None = None,
 ) -> AsyncIterator[dict]:
     metrics = metrics or TurnMetrics()
     started = time.perf_counter()
     state = TurnState(catalog, WorkingCart(catalog, cart_lines), session)
     state.complaints_enabled = complaints
+    state.recommender = recommender
     metrics.complaints = state.complaints
     context = turn_context(
         state.cart.describe(), session.upsell_done, catalog.context.tenant.openingStatus
@@ -148,6 +152,7 @@ async def run_turn(
                     yield update
                 metrics.tools.append(call.name)
                 cards_before = len(state.cards)
+                await prefetch_recommendations(state, call.name)
                 result = execute_tool(state, call.name, call.arguments)
                 messages.append({'role': 'tool', 'tool_call_id': call.id, 'content': result})
                 for card in state.cards[cards_before:]:

@@ -794,3 +794,57 @@
       harap:
         keluhan: false
         keranjang_berubah: false
+
+# --- Rekomendasi dari mesin rekomendasi (rencana-rekomendasi.md R3) -----------
+# Kunci `rekomendasi` menyalakan mesin rekomendasi untuk skenario itu (tanpa Nest):
+# `pendamping` dan `andalan` meniru kurasi pemilik, `mati: true` meniru layanan gagal.
+
+- id: E66
+  kategori: rekomendasi
+  deskripsi: Pendamping pilihan pemilik ditawarkan saat pelanggan selesai memesan.
+  rekomendasi:
+    pendamping: { Soto Ayam: [Kentang Goreng, Air Mineral] }
+  keranjang_awal:
+    - { menu: Soto Ayam, jumlah: 1 }
+  giliran:
+    - pengguna: udah itu aja
+      harap:
+        keranjang_berubah: false
+        kartu_menu: { min: 1, max: 2, berisi: [Kentang Goreng], tidak_berisi: [Soto Ayam] }
+
+- id: E67
+  kategori: rekomendasi
+  deskripsi: Pendamping yang habis tidak ditawarkan walau dipilih pemilik.
+  rekomendasi:
+    pendamping: { Soto Ayam: [Teh Tarik, Air Mineral] }
+  keranjang_awal:
+    - { menu: Soto Ayam, jumlah: 1 }
+  giliran:
+    - pengguna: sudah
+      harap:
+        kartu_menu: { min: 1, max: 2, berisi: [Air Mineral], tidak_berisi: [Teh Tarik] }
+
+- id: E68
+  kategori: rekomendasi
+  deskripsi: Keranjang sudah berisi minuman; tawaran tidak menambah minuman lagi.
+  rekomendasi: {}
+  keranjang_awal:
+    - { menu: Soto Ayam, jumlah: 1 }
+    - { menu: Air Mineral, jumlah: 1 }
+  giliran:
+    - pengguna: sudah itu saja
+      harap:
+        kartu_menu:
+          max: 2
+          tidak_berisi: [Teh Melati, Jeruk Peras, Kopi Susu Gula Aren, Jus Alpukat, Air Mineral, Soto Ayam]
+
+- id: E69
+  kategori: rekomendasi
+  deskripsi: Layanan rekomendasi gagal; asisten tetap menjawab dari menu terlaris.
+  rekomendasi: { mati: true }
+  giliran:
+    - pengguna: rekomendasi menu hari ini apa?
+      harap:
+        keranjang_berubah: false
+        kartu_menu: { min: 1, max: 5, hanya_dari_terlaris: true }
+

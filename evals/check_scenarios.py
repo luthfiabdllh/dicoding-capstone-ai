@@ -26,7 +26,9 @@ SCENARIO_KEYS = {
     'giliran',
     'keranjang_akhir',
     'tidak_boleh',
+    'rekomendasi',
 }
+RECOMMENDATION_KEYS = {'pendamping', 'andalan', 'mati'}
 TURN_KEYS = {'pengguna', 'aksi_ui', 'harap'}
 EXPECT_KEYS = {
     'keranjang_berubah',
@@ -97,6 +99,18 @@ def check_scenario(scenario: dict, menu: dict, errors: list[str]) -> None:
     turns = scenario.get('giliran') or []
     if not turns:
         report('minimal satu giliran')
+
+    config = scenario.get('rekomendasi')
+    if config is not None:
+        if not isinstance(config, dict) or set(config) - RECOMMENDATION_KEYS:
+            report(f'rekomendasi tidak valid: kunci {sorted(RECOMMENDATION_KEYS)}')
+        else:
+            names = [*config.get('andalan', [])]
+            for anchor, others in (config.get('pendamping') or {}).items():
+                names += [anchor, *others]
+            for name in names:
+                if name not in menu:
+                    report(f'rekomendasi: menu tidak dikenal {name!r}')
 
     for label in ('keranjang_awal', 'keranjang_akhir'):
         if label in scenario:

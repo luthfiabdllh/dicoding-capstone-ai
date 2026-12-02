@@ -7,7 +7,7 @@ model tidak pernah memuat tenant, meja, atau sesi; validasi dilakukan di kode.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -27,6 +27,20 @@ MAX_COMPLAINT_SUMMARY = 140
 ComplaintCategory = Literal['lama', 'salah_pesanan', 'kualitas_makanan', 'pelayanan', 'lainnya']
 
 
+# (tempat, id menu di keranjang) -> [{menuItemId, source, anchor}]
+Recommender = Callable[[str, list[str]], Awaitable[list[dict]]]
+RECOMMENDATION_SURFACE = {'rekomendasi_menu': 'chat', 'rekomendasi_tambahan': 'chat_tambahan'}
+# Sama dengan teks alasan di kartu frontend (rencana-rekomendasi.md 4.3).
+REASON_BY_SOURCE = {
+    'kurasi': 'cocok dengan {anchor}',
+    'pembelian_bersama': 'sering dipesan bersama {anchor}',
+    'kategori': 'pas untuk melengkapi pesanan',
+    'terlaris': 'paling laris saat ini',
+    'andalan': 'andalan restoran',
+    'terlaris_cadangan': 'paling laris',
+}
+
+
 class TurnState:
     def __init__(self, catalog: Catalog, cart: WorkingCart, session: SessionState):
         self.catalog = catalog
@@ -37,6 +51,11 @@ class TurnState:
         # Keluhan giliran ini: {'category', 'summary'}, dikirim ke Nest oleh router.
         self.complaints: list[dict] = []
         self.complaints_enabled = True
+        # Mesin rekomendasi lewat Nest (rencana-rekomendasi.md R3); None = logika terlaris lama.
+        self.recommender: Recommender | None = None
+        # Hasil per tempat (`chat`, `chat_tambahan`), diisi agen sebelum tool dijalankan;
+        # None berarti Nest gagal dan tool memakai cadangan terlaris.
+        self.recommended: dict[str, list[dict] | None] = {}
 
 
 class SearchArgs(BaseModel):
@@ -162,8 +181,47 @@ def lihat_keranjang(state: TurnState, _: NoArgs) -> dict:
     return {'keranjang': state.cart.describe()}
 
 
+async def prefetch_recommendations(state: TurnState, tool_name: str) -> None:
+    """Ambil daftar dari Nest sebelum tool rekomendasi dijalankan; galat = pakai cadangan."""
+    surface = RECOMMENDATION_SURFACE.get(tool_name)
+    if surface is None or state.recommender is None or surface in state.recommended:
+        return
+    if surface == 'chat_tambahan' and state.session.upsell_done:
+        return
+    cart = sorted({line.menuItemId for line in state.cart.lines})
+    try:
+        state.recommended[surface] = await state.recommender(surface, cart)
+    except Exception:  # Nest atau layanan AI bermasalah: tool memakai logika terlaris
+        state.recommended[surface] = None
+
+
+def _recommended(state: TurnState, surface: str, limit: int) -> list[dict] | None:
+    """Daftar dari mesin rekomendasi dengan alasan, hanya menu yang masih tersedia."""
+    items = state.recommended.get(surface)
+    if not items:
+        return None
+    catalog = state.catalog
+    result = []
+    for entry in items:
+        item = catalog.get(entry['menuItemId'])
+        if not item or not item.effectiveAvailable:
+            continue
+        anchor = catalog.get(entry.get('anchor') or '')
+        reason = REASON_BY_SOURCE.get(entry.get('source', ''), 'paling laris')
+        result.append(
+            {
+                **_summary(catalog, item.id),
+                'alasan': reason.format(anchor=anchor.name if anchor else 'pesananmu'),
+            }
+        )
+    return result[:limit] or None
+
+
 def rekomendasi_menu(state: TurnState, _: NoArgs) -> dict:
-    """Rekomendasi hari ini: terlaris yang tersedia, cadangan urutan katalog (kontrak 7.1)."""
+    """Rekomendasi hari ini dari mesin rekomendasi; cadangan terlaris lalu urutan katalog."""
+    recommended = _recommended(state, 'chat', MAX_CARDS)
+    if recommended:
+        return {'sumber': 'mesin_rekomendasi', 'menu': recommended}
     catalog = state.catalog
     ids = [
         menu_id
@@ -182,6 +240,9 @@ def rekomendasi_tambahan(state: TurnState, _: NoArgs) -> dict:
     if state.session.upsell_done:
         return {'kandidat': [], 'alasan': 'Tawaran tambahan sudah diberikan di sesi ini.'}
     state.session.upsell_done = True
+    recommended = _recommended(state, 'chat_tambahan', MAX_UPSELL)
+    if recommended:
+        return {'kandidat': recommended}
     catalog = state.catalog
     in_cart = {line.menuItemId for line in state.cart.lines}
     cart_categories = {catalog.category_of[menu_id].id for menu_id in in_cart}

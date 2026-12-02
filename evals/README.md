@@ -9,7 +9,7 @@ Set ini menjadi ukuran yang sama untuk menilai prompt, tool, dan model (PRD bagi
 | File | Fungsi |
 |---|---|
 | `fixtures/context.mock.json` | Respons tiruan `GET /internal/chatbot/context` (bentuknya sama dengan endpoint Nest): 20 menu, 4 kategori, 2 menu habis, 7 menu terlaris, teks pengetahuan |
-| `scenarios.yaml` | 65 skenario percakapan beserta hasil yang diharapkan |
+| `scenarios.yaml` | 69 skenario percakapan beserta hasil yang diharapkan |
 | `check_scenarios.py` | Validasi statis: nama menu/opsi ada, keranjang yang diharapkan memenuhi aturan opsi dan batas Nest, kunci dikenal |
 
 ```bash
@@ -40,6 +40,7 @@ python evals/check_scenarios.py
       harap: { ... }          # opsional, diperiksa setelah balasan giliran ini
   keranjang_akhir: [...]      # opsional, dicocokkan persis setelah giliran terakhir
   tidak_boleh: [...]          # opsional, berlaku untuk seluruh percakapan
+  rekomendasi: { pendamping: {Menu: [Menu, ...]}, andalan: [Menu], mati: false }  # opsional, menyalakan mesin rekomendasi
 ```
 
 Baris keranjang: `{ menu, jumlah, opsi?: [nama pilihan], catatan? }`. Urutan baris dan urutan opsi tidak dinilai.

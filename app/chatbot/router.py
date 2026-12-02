@@ -7,6 +7,7 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import suppress
+from functools import partial
 
 import anyio
 from fastapi import APIRouter, FastAPI, Request
@@ -199,6 +200,9 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             history_turns=settings.history_turns,
             metrics=turn_metrics,
             complaints=settings.complaints_enabled and runtime.complaints is not None,
+            recommender=(
+                partial(runtime.recommender.fetch, claims) if runtime.recommender else None
+            ),
         )
 
         async def events() -> AsyncIterator[dict]:

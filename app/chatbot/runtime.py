@@ -19,6 +19,7 @@ from app.chatbot.nest_client import (
     ContextProvider,
     NestComplaintSender,
     NestContextProvider,
+    NestRecommender,
 )
 from app.chatbot.store import InMemorySessionStore, SessionStore, StoreError
 from app.core.logging import configure_json_logger
@@ -48,6 +49,8 @@ class ChatbotRuntime:
         self._purge_task: asyncio.Task[None] | None = None
         self.intent: IntentLabeler | None = intent
         self.complaints: ComplaintSender | None = complaint_sender
+        # Hanya bila klien Nest dibuat runtime (tes dan evals memakai logika terlaris).
+        self.recommender: NestRecommender | None = None
         # Tugas latar setelah giliran (pelabelan intent); disimpan agar tidak dibuang GC.
         self._background: set[asyncio.Task[None]] = set()
 
@@ -58,6 +61,8 @@ class ChatbotRuntime:
                 timeout=self.settings.nest_timeout_seconds,
             )
             self.context = NestContextProvider(self._client, self.settings.chatbot_service_token)
+        if self._client is not None:
+            self.recommender = NestRecommender(self._client, self.settings.chatbot_service_token)
         if self.complaints is None and self._client is not None:
             self.complaints = NestComplaintSender(self._client, self.settings.chatbot_service_token)
         if self.llm is None:

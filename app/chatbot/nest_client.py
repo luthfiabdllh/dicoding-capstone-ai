@@ -12,6 +12,10 @@ from app.chatbot.catalog import ChatContext
 
 CONTEXT_PATH = '/api/v1/internal/chatbot/context'
 COMPLAINTS_PATH = '/api/v1/internal/chatbot/complaints'
+RECOMMENDATIONS_PATH = '/api/v1/internal/chatbot/recommendations'
+# Nest sudah memakai cadangan terlaris bila layanan rekomendasi lambat; batas ini hanya
+# menjaga giliran chat bila Nest sendiri tidak menjawab.
+RECOMMENDATION_TIMEOUT_SECONDS = 2.0
 
 
 class UpstreamError(Exception):
@@ -110,3 +114,31 @@ class NestComplaintSender:
             if response.status_code < 500:
                 break  # 4xx tidak akan berhasil bila diulang
         raise UpstreamError(last_error)
+
+
+class NestRecommender:
+    """Daftar rekomendasi dari Nest untuk tool chat (rencana-rekomendasi.md R3)."""
+
+    def __init__(self, client: httpx.AsyncClient, service_token: str):
+        self.client = client
+        self.service_token = service_token
+
+    async def fetch(self, claims: ChatClaims, surface: str, cart: list[str]) -> list[dict]:
+        params = {'surface': surface}
+        if cart:
+            params['cart'] = ','.join(cart)
+        response = await self.client.get(
+            RECOMMENDATIONS_PATH,
+            params=params,
+            headers={
+                'X-Service-Token': self.service_token,
+                'Authorization': f'Bearer {claims.token}',
+            },
+            timeout=RECOMMENDATION_TIMEOUT_SECONDS,
+        )
+        if response.status_code != 200:
+            raise UpstreamError(f'Nest {response.status_code}')
+        try:
+            return list(response.json()['data']['items'])
+        except (ValueError, KeyError, TypeError) as error:
+            raise UpstreamError('Rekomendasi Nest tidak sesuai kontrak') from error

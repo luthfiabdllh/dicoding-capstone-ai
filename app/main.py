@@ -21,6 +21,11 @@ from app.chatbot import (
 from app.chatbot.llm.base import LLM
 from app.chatbot.nest_client import ComplaintSender, ContextProvider
 from app.chatbot.store import SessionStore
+from app.recommendation import (
+    RecommendationSettings,
+    create_recommendation_router,
+    get_recommendation_settings,
+)
 from app.sentiment import (
     SentimentRuntime,
     SentimentSettings,
@@ -37,6 +42,7 @@ def create_app(
     sentiment_settings: SentimentSettings | None = None,
     sentiment_runtime: SentimentRuntime | None = None,
     complaint_sender: ComplaintSender | None = None,
+    recommendation_settings: RecommendationSettings | None = None,
 ) -> FastAPI:
     explicit_settings = settings is not None
     settings = settings or get_settings()
@@ -45,6 +51,15 @@ def create_app(
             SentimentSettings(_env_file=None, chatbot_service_token=settings.chatbot_service_token)
             if explicit_settings
             else get_sentiment_settings()
+        )
+
+    if recommendation_settings is None:
+        recommendation_settings = (
+            RecommendationSettings(
+                _env_file=None, chatbot_service_token=settings.chatbot_service_token
+            )
+            if explicit_settings
+            else get_recommendation_settings()
         )
 
     chatbot = ChatbotRuntime(
@@ -89,6 +104,7 @@ def create_app(
             'sentiment_ready': sentiment_status.ready,
             'sentiment_model_version': sentiment_status.modelVersion,
             'intent': chatbot.intent.health() if chatbot.intent else None,
+            'recommendation_enabled': recommendation_settings.recommendation_enabled,
             'backend_latency_ms': backend_probe.get('latency_ms'),
             'deepseek_latency_ms': llm_probe.get('latency_ms'),
             'backend': backend_probe,
@@ -97,6 +113,7 @@ def create_app(
 
     app.include_router(create_chatbot_router(chatbot, settings))
     app.include_router(create_sentiment_router(sentiment, sentiment_settings))
+    app.include_router(create_recommendation_router(recommendation_settings))
     return app
 
 

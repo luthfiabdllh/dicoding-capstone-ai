@@ -19,6 +19,8 @@ from app.chatbot.intent_service import IntentLabeler
 from app.chatbot.llm.base import LLM
 from app.chatbot.store import SessionState
 from app.chatbot.tools import TOOLS
+from app.recommendation.schemas import RecommendRequest
+from app.recommendation.service import recommend
 
 HERE = Path(__file__).parent
 MAX_LINE_QUANTITY = 20
@@ -242,6 +244,59 @@ def compare_cart(expected: list[dict], actual: list[CartLine], names: NameIndex)
     return None
 
 
+# Peran kategori menu MOCK untuk mesin rekomendasi di evals (rencana-rekomendasi.md R3).
+MOCK_ROLES = {
+    'Makanan Utama': 'utama',
+    'Camilan': 'pendamping',
+    'Minuman': 'minuman',
+    'Pencuci Mulut': 'penutup',
+}
+
+
+def scenario_recommender(config: dict | None, context: ChatContext, names: NameIndex):
+    """Pengganti Nest untuk evals: memanggil mesin rekomendasi langsung dengan sinyal dari
+    fixture. Popularitas dari urutan `bestSellers`; `mati: true` meniru Nest/layanan gagal."""
+    if config is None:
+        return None
+    best = context.bestSellers
+    catalog = [
+        {
+            'id': item.id,
+            'categoryId': category.id,
+            'role': MOCK_ROLES.get(category.name, 'utama'),
+            'available': item.effectiveAvailable,
+            'featured': item.name in config.get('andalan', []),
+            'popularity': {
+                'siang': 1 - best.index(item.id) / len(best) if item.id in best else 0.0
+            },
+        }
+        for category in context.categories
+        for item in category.items
+    ]
+    companions = {
+        names.menu_id(menu_name): [names.menu_id(other) for other in others]
+        for menu_name, others in config.get('pendamping', {}).items()
+    }
+
+    async def fetch(surface: str, cart: list[str]) -> list[dict]:
+        if config.get('mati'):
+            raise RuntimeError('rekomendasi mati')
+        request = RecommendRequest.model_validate(
+            {
+                'tenantId': 'eval',
+                'surface': surface,
+                'limit': 2 if surface == 'chat_tambahan' else 5,
+                'mealTime': 'siang',
+                'cart': cart,
+                'catalog': catalog,
+                'companions': companions,
+            }
+        )
+        return [item.model_dump() for item in recommend(request)]
+
+    return fetch
+
+
 async def run_scenario(
     scenario: dict,
     base_context: dict,
@@ -258,6 +313,7 @@ async def run_scenario(
     result = ScenarioResult(scenario['id'], scenario['kategori'])
     session = SessionState(f'eval-{scenario["id"]}', 'eval-tenant', 'eval-table')
     cart = [names.line(spec) for spec in scenario.get('keranjang_awal', [])]
+    recommender = scenario_recommender(scenario.get('rekomendasi'), context, names)
 
     for index, turn in enumerate(scenario['giliran'], start=1):
         for action in turn.get('aksi_ui', []):
@@ -280,6 +336,7 @@ async def run_scenario(
                 max_output_tokens=max_output_tokens,
                 history_turns=10,
                 metrics=metrics,
+                recommender=recommender,
             )
         ]
         text = ''.join(item['data']['delta'] for item in events if item['event'] == 'teks')

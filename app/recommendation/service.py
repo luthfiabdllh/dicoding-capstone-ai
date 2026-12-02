@@ -130,8 +130,9 @@ def recommend(request: RecommendRequest) -> list[RecommendedItem]:
                 None,
                 curated=False,
             )
-        # Alasan "Paling laris" hanya untuk menu yang memang terjual pada waktu makan ini.
-        if popularity(item) > 0:
+        # Alasan "Paling laris" hanya untuk menu yang memang terjual pada waktu makan ini;
+        # saat ada keranjang, peran yang sudah dipesan tidak ditawarkan lagi lewat terlaris.
+        if popularity(item) > 0 and item.role not in cart_roles:
             offer(item.id, POPULAR_WEIGHT * popularity(item), 'terlaris', None, curated=False)
 
     def final_score(menu_id: str, candidate: _Candidate) -> float:

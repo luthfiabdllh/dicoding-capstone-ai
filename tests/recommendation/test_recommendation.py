@@ -182,3 +182,11 @@ def test_endpoint_disabled_or_oversized(overrides, status):
             headers={'X-Service-Token': TOKEN},
         )
     assert response.status_code == status
+
+
+def test_popular_items_do_not_repeat_roles_already_in_the_cart():
+    # Keranjang berisi gurame + teh: minuman lain yang laris tidak ditawarkan lagi.
+    result = recommend(request(cart=['gurame', 'teh'], limit=5))
+    roles = {next(i['role'] for i in CATALOG if i['id'] == m) for m in ids(result)}
+    assert 'minuman' not in roles and 'utama' not in roles
+    assert {'sambal', 'pendamping'} & roles

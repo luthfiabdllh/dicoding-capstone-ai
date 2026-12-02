@@ -51,6 +51,8 @@ class RecommendRequest(BaseModel):
     catalog: list[CatalogItem] = Field(max_length=5000)
     companions: dict[str, list[str]] = Field(default_factory=dict)
     coPurchase: CoPurchase = Field(default_factory=CoPurchase)
+    # Dimatikan hanya untuk evaluasi offline (membandingkan varian); Nest tidak mengirimnya.
+    useCategoryRules: bool = True
 
 
 class RecommendedItem(BaseModel):

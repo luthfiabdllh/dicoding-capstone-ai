@@ -103,7 +103,9 @@ def recommend(request: RecommendRequest) -> list[RecommendedItem]:
                 offer(other, strength / top, 'pembelian_bersama', anchor, curated=False)
 
     # 3. Aturan peran kategori: lengkapi peran yang belum ada di keranjang.
-    cart_roles = {catalog[menu_id].role for menu_id in anchors}
+    cart_roles = (
+        {catalog[menu_id].role for menu_id in anchors} if request.useCategoryRules else set()
+    )
     wanted = {
         role
         for anchor_role in cart_roles

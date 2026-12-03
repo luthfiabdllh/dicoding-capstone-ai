@@ -21,6 +21,12 @@ from app.chatbot import (
 from app.chatbot.llm.base import LLM
 from app.chatbot.nest_client import ComplaintSender, ContextProvider
 from app.chatbot.store import SessionStore
+from app.forecast import (
+    ForecastRuntime,
+    ForecastSettings,
+    create_forecast_router,
+    get_forecast_settings,
+)
 from app.recommendation import (
     RecommendationSettings,
     create_recommendation_router,
@@ -43,6 +49,8 @@ def create_app(
     sentiment_runtime: SentimentRuntime | None = None,
     complaint_sender: ComplaintSender | None = None,
     recommendation_settings: RecommendationSettings | None = None,
+    forecast_settings: ForecastSettings | None = None,
+    forecast_runtime: ForecastRuntime | None = None,
 ) -> FastAPI:
     explicit_settings = settings is not None
     settings = settings or get_settings()
@@ -62,6 +70,13 @@ def create_app(
             else get_recommendation_settings()
         )
 
+    if forecast_settings is None:
+        forecast_settings = (
+            ForecastSettings(_env_file=None, chatbot_service_token=settings.chatbot_service_token)
+            if explicit_settings
+            else get_forecast_settings()
+        )
+
     chatbot = ChatbotRuntime(
         settings,
         llm=llm,
@@ -70,14 +85,17 @@ def create_app(
         complaint_sender=complaint_sender,
     )
     sentiment = sentiment_runtime or SentimentRuntime(sentiment_settings)
+    forecast = forecast_runtime or ForecastRuntime(forecast_settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await chatbot.startup()
         await sentiment.startup()
+        await forecast.startup()
         app.state.store = chatbot.store
         app.state.chatbot_runtime = chatbot
         app.state.sentiment_runtime = sentiment
+        app.state.forecast_runtime = forecast
         yield
         await chatbot.shutdown()
 
@@ -95,6 +113,7 @@ def create_app(
     @app.get('/health')
     async def health() -> dict:
         sentiment_status = sentiment.health()
+        forecast_status = forecast.health()
         backend_probe = await chatbot.check_backend_latency()
         llm_probe = await chatbot.check_llm_latency()
         return {
@@ -105,6 +124,8 @@ def create_app(
             'sentiment_model_version': sentiment_status.modelVersion,
             'intent': chatbot.intent.health() if chatbot.intent else None,
             'recommendation_enabled': recommendation_settings.recommendation_enabled,
+            'forecast_ready': forecast_status.ready,
+            'forecast_model_version': forecast_status.modelVersion,
             'backend_latency_ms': backend_probe.get('latency_ms'),
             'deepseek_latency_ms': llm_probe.get('latency_ms'),
             'backend': backend_probe,
@@ -114,6 +135,7 @@ def create_app(
     app.include_router(create_chatbot_router(chatbot, settings))
     app.include_router(create_sentiment_router(sentiment, sentiment_settings))
     app.include_router(create_recommendation_router(recommendation_settings))
+    app.include_router(create_forecast_router(forecast, forecast_settings))
     return app
 
 

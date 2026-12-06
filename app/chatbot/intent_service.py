@@ -192,6 +192,21 @@ class IntentLabeler:
         best = int(probabilities.argmax())
         return str(loaded.model.classes_[best]), float(probabilities[best])
 
+    async def route_intent(
+        self, previous: str, message: str, menu_names: tuple[str, ...]
+    ) -> Intent | None:
+        loaded, threshold = self._loaded, self.threshold
+        if loaded is None or threshold is None:
+            return None
+        try:
+            label, score = await anyio.to_thread.run_sync(
+                self._predict, loaded, menu_names, previous, message
+            )
+        except Exception:
+            logger.warning('intent_routing_unavailable')
+            return None
+        return label if score >= threshold else None
+
     async def _ask_llm(
         self, previous: str, message: str
     ) -> tuple[Intent | None, tuple[Intent, ...], int, int]:

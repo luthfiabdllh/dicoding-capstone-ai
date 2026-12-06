@@ -103,3 +103,16 @@ Setiap pesan pelanggan diberi label intent untuk dasbor (`kontrak-chatbot.md` 5.
 - **Batas laju per IP ada di Nest, bukan di sini.** Frontend memanggil layanan ini lewat proxy Nest (`kontrak-chatbot.md` 5.6), sehingga semua permintaan datang dari IP Nest. Layanan ini hanya menegakkan batas per sesi dan "satu giliran berjalan" (di Postgres, berlaku lintas container). Jangan membuka layanan ini langsung ke publik.
 - **Gemini belum teruji** karena kredit prabayar akun habis (HTTP 402). Groq sudah teruji: tool calling dan `stream_options.include_usage` berjalan; tier gratisnya dibatasi 8K token/menit dan 200K token/hari per model, tidak cukup untuk produksi.
 - Model kecil kadang menulis pemanggilan tool sebagai teks. `app/text_filter.py` membuangnya sebelum sampai ke pelanggan dan mencatat jumlahnya (`leaked_tool_text` di log). Baris tombol seperti "Tombol cepat: A | B" dan argumen mentah seperti `{"pilihan": [...]}` diubah menjadi event `tombol_cepat` bila model tidak memanggil tool-nya; pemanggilan lain yang ditulis sebagai teks (mis. kartu) tetap tidak terjadi. Pantau angka ini saat memilih model.
+
+## Evaluasi router intent dan guardrail
+
+Model intent-v1.1.0 dilatih ulang secara lokal dengan seed 42. Bobot kelas seimbang memberi kontribusi lebih besar pada kesalahan di kelas yang jarang muncul. Jumlah latih di bawah sudah melalui penyaringan kemiripan dengan data uji. Sebanyak 130 contoh uji memakai label draf.
+
+| Kelas | Latih | Uji | Presisi | Recall | F1 |
+|---|---:|---:|---:|---:|---:|
+| keluhan | 869 | 14 | 0.929 | 0.929 | 0.929 |
+| pemesanan | 848 | 65 | 1.0 | 0.877 | 0.934 |
+| info_resto | 852 | 16 | 0.882 | 0.938 | 0.909 |
+| tanya_menu | 849 | 17 | 0.762 | 0.941 | 0.842 |
+| sapaan_penutup | 842 | 9 | 0.818 | 1.0 | 0.9 |
+| di_luar_topik | 834 | 9 | 0.6 | 0.667 | 0.632 |

@@ -88,3 +88,11 @@ def test_menu_from_master_data_skips_packaging_and_splits_drinks():
         'minuman': ['Juice Jambu'],
         'kategori': ['Gurame', 'Juice'],
     }
+def test_general_tasks_preserve_restaurant_requests():
+    from app.chatbot.intent import is_general_task
+
+    assert is_general_task('Tolong selesaikan persamaan kuadrat.')
+    assert not is_general_task('Ada fasilitas untuk nonton film?')
+    assert not is_general_task('Rekomendasi film dan menu untuk acara di restoran?')
+
+

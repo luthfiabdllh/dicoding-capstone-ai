@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
 from app.chatbot.cart import CartLine, WorkingCart
 from app.chatbot.catalog import Catalog
+from app.chatbot.intent import Intent, is_general_task
 from app.chatbot.llm.base import LLM, LLMError, TextDelta, ToolCalls, ToolStarted, Usage
 from app.chatbot.prompts import system_prompt, turn_context
 from app.chatbot.store import SessionState
@@ -67,9 +68,18 @@ async def run_turn(
     metrics: TurnMetrics | None = None,
     complaints: bool = True,
     recommender: Recommender | None = None,
+    classify: Callable[[], Awaitable[Intent | None]] | None = None,
 ) -> AsyncIterator[dict]:
     metrics = metrics or TurnMetrics()
     started = time.perf_counter()
+    intent = await classify() if classify else None
+    if intent == 'di_luar_topik' or is_general_task(message):
+        reply = 'Aku bisa membantu soal menu, pesanan, dan informasi restoran. Mau lihat menu?'
+        session.remember(message, reply, [])
+        metrics.first_text_ms = metrics.total_ms = (time.perf_counter() - started) * 1000
+        yield event('teks', {'delta': reply})
+        yield event('selesai', {'messageId': str(uuid.uuid4())})
+        return
     state = TurnState(catalog, WorkingCart(catalog, cart_lines), session)
     state.complaints_enabled = complaints
     state.recommender = recommender
@@ -85,6 +95,15 @@ async def run_turn(
             'content': (f'{context}\n\nPESAN PELANGGAN:\n{message}'),
         },
     ]
+    guidance = {
+        'tanya_menu': 'Periksa katalog dan jawab pertanyaan menu menggunakan tool yang sesuai.',
+        'info_resto': 'Ambil informasi restoran dari konteks tenant atau tool info_tenant.',
+        'pemesanan': 'Ikuti alur keranjang dan periksa opsi wajib sebelum mengubah pesanan.',
+        'keluhan': 'Ikuti prosedur keluhan restoran dengan tool yang tersedia.',
+        'sapaan_penutup': 'Tanggapi sapaan dengan singkat dan ramah.',
+    }
+    if intent in guidance:
+        messages[0]['content'] += '\nPetunjuk alur untuk giliran ini: ' + guidance[intent]
     tools = tool_definitions(complaints=complaints)
     reply_parts: list[str] = []
     written_quick_replies: list[str] = []

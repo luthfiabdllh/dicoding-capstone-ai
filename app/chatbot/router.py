@@ -199,6 +199,16 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             max_output_tokens=settings.max_output_tokens,
             history_turns=settings.history_turns,
             metrics=turn_metrics,
+            classify=(
+                partial(
+                    runtime.intent.route_intent,
+                    previous_reply,
+                    message,
+                    tuple(item.name for item in catalog.ordered()),
+                )
+                if settings.intent_enabled and runtime.intent is not None
+                else None
+            ),
             complaints=settings.complaints_enabled and runtime.complaints is not None,
             recommender=(
                 partial(runtime.recommender.fetch, claims) if runtime.recommender else None

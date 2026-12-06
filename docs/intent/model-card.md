@@ -6,7 +6,7 @@ Status: kandidat (2026-12-01). Set uji masih memakai **label draf**; angka di ba
 
 - Memberi satu label intent pada pesan pelanggan chatbot pemesanan, **setelah giliran selesai**, untuk analitik dasbor (Owner, Admin tenant, Platform Admin).
 - Dipakai hanya untuk giliran tanpa tool penentu (`app/chatbot/intent.py`), dan hanya bila keyakinannya ≥ ambang; sisanya diberi label oleh LLM.
-- **Bukan** untuk mengarahkan alur agen, memicu notifikasi keluhan (itu tugas tool `laporkan_keluhan`), atau keputusan apa pun tentang pelanggan.
+- Sebelum balasan, router juga membaca prediksi model lokal yang mencapai ambang. Intent luar topik mengembalikan pengalihan ke menu. Lima intent lain memberi petunjuk alur kepada agen. Pengiriman keluhan tetap memerlukan tool `laporkan_keluhan`. Hasil uji per pertanyaan ada di README.
 
 ## Label
 

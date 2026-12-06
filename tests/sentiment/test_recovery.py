@@ -7,7 +7,7 @@ from app.sentiment import SentimentSettings, create_sentiment_app
 from tests.sentiment.test_sentiment import trained_artifact_dir  # noqa: F401
 
 
-def test_recover_unavailable_model(tmp_path, trained_artifact_dir):
+def test_recover_unavailable_model(tmp_path, trained_artifact_dir):  # noqa: F811
     model_dir = tmp_path / 'model'
     settings = SentimentSettings(
         _env_file=None, sentiment_service_token='local-test',

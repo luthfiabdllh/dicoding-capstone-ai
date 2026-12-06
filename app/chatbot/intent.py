@@ -1,6 +1,6 @@
 """Label intent pesan pelanggan untuk analitik (rencana-intent.md).
 
-Intent tidak pernah mengarahkan alur agen. Label diambil dari tool yang dipanggil
+Untuk analitik pascabalasan, label diambil dari tool yang dipanggil
 agen bila ada tool penentu; sisanya diisi model ringan atau LLM setelah giliran selesai.
 Definisi tiap label ada di docs/intent/pedoman-pelabelan.md.
 """
@@ -31,6 +31,26 @@ LABELS: tuple[Intent, ...] = (
     'di_luar_topik',
 )
 INTENT_VERSION = 'v1'
+
+# Permintaan pengetahuan umum yang sering menyerupai permintaan rekomendasi menu.
+# Frasa kerja diperlukan agar penyebutan film atau lokasi di ulasan tetap sah.
+_GENERAL_TASK = re.compile(
+    r'\b(?:hitung(?:kan)?|selesaikan|pecahkan)\s+(?:soal\s+)?(?:integral|turunan|persamaan)\b'
+    r'|\b(?:rekomendasi(?:kan)?|sarankan|saran|carikan)\s+(?:film|serial|novel)\b'
+    r'|\b(?:apa(?:kah)?|di\s*mana|sebutkan)\s+(?:nama\s+)?ibu\s*kota\b',
+    re.IGNORECASE,
+)
+_RESTAURANT_SUBJECT = re.compile(
+    r'\b(?:menu|restoran|resto|pesanan|keranjang|makanan|minuman|meja|bahan|harga|'
+    r'pelayan|kasir|komplain|keluhan|fasilitas|wifi|parkir)\b',
+    re.IGNORECASE,
+)
+
+
+def is_general_task(message: str) -> bool:
+    return bool(_GENERAL_TASK.search(message) and not _RESTAURANT_SUBJECT.search(message))
+
+
 IntentSource = Literal['aturan', 'model', 'llm']
 
 # Tool tampilan (`tombol_cepat`, `tampilkan_kartu_menu`) dan `detail_menu` sengaja tidak

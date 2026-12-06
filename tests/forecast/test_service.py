@@ -145,3 +145,16 @@ def test_total_cost_is_sum_of_items(constant_model):
     assert advice.serviceLevel == 0.95
     assert ingredient_payload(0, [0.0] * 35)['id'] == advice.items[0].id
     assert advice.asOfDate == AS_OF
+
+
+def test_recent_only_usage_does_not_fail_with_nan(tiny_model):
+    # Bahan baru yang hanya terpakai di hari terakhir (< 7 hari lalu) membuat total[:t-6] == 0.
+    recent_only = np.zeros((2, 90), dtype=float)
+    recent_only[0, -1] = 100.0
+    request, results, dates = _forecast(tiny_model, usage=recent_only)
+    response = to_forecast_response(request, results, dates, tiny_model)
+    advice = build_advice(request, results, tiny_model)
+    assert len(response.dates) == 7
+    assert response.items[0].daily is not None and len(response.items[0].daily) == 7
+    assert all(math.isfinite(v) for v in response.items[0].daily)
+    assert math.isfinite(advice.items[0].safetyStock)

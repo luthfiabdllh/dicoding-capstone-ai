@@ -113,13 +113,25 @@ def _market_features(total: np.ndarray) -> dict[str, np.ndarray]:
     overall = np.full(length, np.nan)
     ok = end >= 6  # minimal 7 pengamatan
     overall[ok] = cumulative[end[ok] + 1] / (end[ok] + 1)
-    g_lag_7 = np.full(length, np.nan)
-    g_lag_7[ok] = total[end[ok]] / overall[ok]
     roll_28 = _window_mean(cumulative, t - 34, end)
+
+    dow_factor = np.full(length, np.nan)
+    g_lag_7 = np.full(length, np.nan)
+    g_roll_28 = np.full(length, np.nan)
+
+    pos = ok & (overall > 0)
+    zero_base = ok & (overall == 0) & np.isfinite(roll_28) & np.isfinite(same_dow)
+    dow_factor[pos] = same_dow[pos] / overall[pos]
+    g_lag_7[pos] = total[end[pos]] / overall[pos]
+    g_roll_28[pos] = roll_28[pos] / overall[pos]
+
+    dow_factor[zero_base] = 1.0
+    g_lag_7[zero_base] = 0.0
+    g_roll_28[zero_base] = 0.0
     return {
-        'dow_factor': same_dow / overall,
+        'dow_factor': dow_factor,
         'g_lag_7': g_lag_7,
-        'g_roll_28': roll_28 / overall,
+        'g_roll_28': g_roll_28,
     }
 
 

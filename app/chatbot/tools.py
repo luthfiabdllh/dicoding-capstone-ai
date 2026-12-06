@@ -399,10 +399,14 @@ COMPLAINT_TOOLS = frozenset({'laporkan_keluhan'})
 TOOL_ARGUMENTS = sorted({field for model, _, _ in TOOLS.values() for field in model.model_fields})
 
 
-def tool_definitions(*, complaints: bool = True) -> list[dict]:
+def tool_definitions(
+    *, complaints: bool = True, allowed_tools: frozenset[str] | set[str] | None = None
+) -> list[dict]:
     definitions = []
     for name, (model, _, description) in TOOLS.items():
         if name in COMPLAINT_TOOLS and not complaints:
+            continue
+        if allowed_tools is not None and name not in allowed_tools:
             continue
         schema = model.model_json_schema()
         schema.pop('title', None)

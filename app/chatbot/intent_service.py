@@ -12,7 +12,7 @@ import random
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 from pydantic import BaseModel, Field
@@ -25,6 +25,7 @@ from app.chatbot.intent import (
     IntentResult,
     info_topic,
     intents_from_tools,
+    is_general_task,
     is_unanswered,
     llm_messages,
     parse_llm_intent,
@@ -45,6 +46,34 @@ logger = configure_json_logger('chatbot')
 
 # Model penalaran menghitung token berpikir sebagai output.
 LLM_MAX_TOKENS = 800
+
+RouteName = Literal[
+    'out_of_scope_guard',
+    'complaint_escalation',
+    'restaurant_info_lookup',
+    'catalog_discovery',
+    'order_cart_flow',
+    'greeting_flow',
+    'general_agent',
+]
+
+INTENT_TO_ROUTE: dict[Intent, RouteName] = {
+    'di_luar_topik': 'out_of_scope_guard',
+    'keluhan': 'complaint_escalation',
+    'info_resto': 'restaurant_info_lookup',
+    'tanya_menu': 'catalog_discovery',
+    'pemesanan': 'order_cart_flow',
+    'sapaan_penutup': 'greeting_flow',
+}
+
+
+@dataclass(frozen=True)
+class RouteDecision:
+    intent: Intent | None
+    route: RouteName
+    confidence: float | None
+    model_version: str | None = None
+    short_circuit: bool = False
 
 
 class IntentManifest(BaseModel):
@@ -206,6 +235,75 @@ class IntentLabeler:
             logger.warning('intent_routing_unavailable')
             return None
         return label if score >= threshold else None
+
+    async def route_message(
+        self, previous: str, message: str, menu_names: tuple[str, ...]
+    ) -> RouteDecision:
+        """Klasifikasikan intent sebelum LLM menjawab dan tentukan alur routing."""
+        loaded = self._loaded
+        threshold = self.threshold
+        if loaded is None or not self.settings.intent_enabled:
+            if is_general_task(message):
+                return RouteDecision(
+                    intent='di_luar_topik',
+                    route='out_of_scope_guard',
+                    confidence=1.0,
+                    short_circuit=True,
+                )
+            return RouteDecision(intent=None, route='general_agent', confidence=None)
+
+        predicted, confidence = await anyio.to_thread.run_sync(
+            self._predict, loaded, menu_names, previous, message
+        )
+        rounded_conf = round(confidence, 4)
+        version = loaded.manifest.model_version
+        short_circuit_min_conf = threshold if threshold is not None else 0.70
+        route_min_conf = 0.50
+
+        masker = _masker(menu_names)
+        mentions_menu = '<MENU>' in masker(message)
+        has_domain_keyword = info_topic(message) != 'lainnya'
+
+        if is_general_task(message) and not mentions_menu and not has_domain_keyword:
+            return RouteDecision(
+                intent='di_luar_topik',
+                route='out_of_scope_guard',
+                confidence=rounded_conf if predicted == 'di_luar_topik' else max(rounded_conf, 0.9),
+                model_version=version,
+                short_circuit=True,
+            )
+
+        if confidence < route_min_conf:
+            return RouteDecision(
+                intent=predicted,
+                route='general_agent',
+                confidence=rounded_conf,
+                model_version=version,
+                short_circuit=False,
+            )
+
+        selected_route = INTENT_TO_ROUTE.get(predicted, 'general_agent')
+        if selected_route == 'out_of_scope_guard':
+            can_short_circuit = (
+                confidence >= short_circuit_min_conf
+                and not mentions_menu
+                and not has_domain_keyword
+            )
+            return RouteDecision(
+                intent=predicted,
+                route=selected_route if can_short_circuit else 'general_agent',
+                confidence=rounded_conf,
+                model_version=version,
+                short_circuit=can_short_circuit,
+            )
+
+        return RouteDecision(
+            intent=predicted,
+            route=selected_route,
+            confidence=rounded_conf,
+            model_version=version,
+            short_circuit=False,
+        )
 
     async def _ask_llm(
         self, previous: str, message: str

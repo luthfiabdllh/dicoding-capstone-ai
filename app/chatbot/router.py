@@ -179,6 +179,7 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             raise ApiError(409, 'TURN_IN_PROGRESS', 'Tunggu balasan sebelumnya selesai.')
 
         catalog = Catalog(context)
+        menu_names = tuple(item.name for item in catalog.ordered())
         # Diambil sebelum giliran berjalan: agen menambah riwayat sesi selama giliran.
         previous_reply = next(
             (
@@ -188,6 +189,16 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             ),
             '',
         )
+        route_decision = None
+        if settings.intent_enabled and runtime.intent is not None:
+            try:
+                route_decision = await runtime.intent.route_message(
+                    previous_reply, message, menu_names
+                )
+            except Exception as error:
+                logger.warning(
+                    json.dumps({'msg': 'intent_router_failed', 'error': error.__class__.__name__})
+                )
         turn_metrics = TurnMetrics()
         source = run_turn(
             runtime.llm,
@@ -199,20 +210,12 @@ def create_chatbot_router(runtime: ChatbotRuntime, settings: Settings) -> APIRou
             max_output_tokens=settings.max_output_tokens,
             history_turns=settings.history_turns,
             metrics=turn_metrics,
-            classify=(
-                partial(
-                    runtime.intent.route_intent,
-                    previous_reply,
-                    message,
-                    tuple(item.name for item in catalog.ordered()),
-                )
-                if settings.intent_enabled and runtime.intent is not None
-                else None
-            ),
             complaints=settings.complaints_enabled and runtime.complaints is not None,
             recommender=(
                 partial(runtime.recommender.fetch, claims) if runtime.recommender else None
             ),
+            route_decision=route_decision,
+            provider_name=settings.llm_provider,
         )
 
         async def events() -> AsyncIterator[dict]:

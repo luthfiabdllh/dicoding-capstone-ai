@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from app.chatbot.cart import CartLine, WorkingCart
 from app.chatbot.catalog import Catalog
 from app.chatbot.intent import Intent, is_general_task
+from app.chatbot.intent_service import INTENT_TO_ROUTE, RouteDecision, RouteName
 from app.chatbot.llm.base import LLM, LLMError, TextDelta, ToolCalls, ToolStarted, Usage
 from app.chatbot.prompts import system_prompt, turn_context
 from app.chatbot.store import SessionState
@@ -29,6 +30,82 @@ from app.chatbot.tools import (
 )
 
 FALLBACK_TEXT = 'Maaf, aku belum bisa memproses itu. Coba ulangi dengan kalimat lain, ya.'
+OUT_OF_SCOPE_REPLY = (
+    'Maaf, aku asisten pemesanan restoran ini sehingga hanya bisa membantu seputar daftar menu, '
+    'harga, rekomendasi hidangan, informasi fasilitas/jam buka restoran, atau pesanan di mejamu. '
+    'Mau lihat rekomendasi menu favorit kami hari ini?'
+)
+OUT_OF_SCOPE_QUICK_REPLIES = ['Rekomendasi hari ini', 'Lihat makanan', 'Lihat minuman']
+
+ROUTE_GUIDANCE: dict[RouteName, str] = {
+    'out_of_scope_guard': 'Tolak sopan pertanyaan di luar konteks restoran dan arahkan ke menu.',
+    'complaint_escalation': (
+        'Pelanggan menyampaikan keluhan. Tanggapi dengan empati singkat dan panggil '
+        'laporkan_keluhan bila keluhan menyangkut pengalaman pesanan/layanan yang sedang dialami.'
+    ),
+    'restaurant_info_lookup': (
+        'Pelanggan menanyakan informasi operasional restoran. Panggil info_tenant untuk menjawab '
+        'akurat berdasarkan data resmi restoran.'
+    ),
+    'catalog_discovery': (
+        'Pelanggan mencari informasi menu, harga, atau rekomendasi. Gunakan cari_menu / '
+        'rekomendasi_menu / detail_menu dan tampilkan_kartu_menu yang relevan.'
+    ),
+    'order_cart_flow': (
+        'Pelanggan ingin menambah, mengubah, atau mengecek pesanan di keranjang. Gunakan tool '
+        'keranjang dengan tepat dan pastikan opsi wajib terpenuhi.'
+    ),
+    'greeting_flow': (
+        'Sapaan atau penutup percakapan. Balas ramah, ringkas, dan tawarkan bantuan menu '
+        'bila perlu.'
+    ),
+    'general_agent': '',
+}
+
+ROUTE_ALLOWED_TOOLS: dict[RouteName, frozenset[str] | None] = {
+    'out_of_scope_guard': frozenset(),
+    'complaint_escalation': frozenset(
+        {'laporkan_keluhan', 'info_tenant', 'lihat_keranjang', 'cari_menu', 'tombol_cepat'}
+    ),
+    'restaurant_info_lookup': frozenset(
+        {'info_tenant', 'cari_menu', 'detail_menu', 'tampilkan_kartu_menu', 'tombol_cepat'}
+    ),
+    'catalog_discovery': frozenset(
+        {
+            'cari_menu',
+            'detail_menu',
+            'rekomendasi_menu',
+            'tampilkan_kartu_menu',
+            'lihat_keranjang',
+            'tambah_ke_keranjang',
+            'tombol_cepat',
+        }
+    ),
+    'order_cart_flow': frozenset(
+        {
+            'cari_menu',
+            'detail_menu',
+            'tambah_ke_keranjang',
+            'ubah_item_keranjang',
+            'hapus_item_keranjang',
+            'lihat_keranjang',
+            'rekomendasi_menu',
+            'rekomendasi_tambahan',
+            'tampilkan_kartu_menu',
+            'tombol_cepat',
+        }
+    ),
+    'greeting_flow': frozenset(
+        {
+            'rekomendasi_menu',
+            'tampilkan_kartu_menu',
+            'lihat_keranjang',
+            'info_tenant',
+            'tombol_cepat',
+        }
+    ),
+    'general_agent': None,
+}
 # Model kadang berhenti tanpa teks setelah membaca hasil tool; diminta menjawab sekali lagi.
 NUDGE = (
     'Belum ada balasan untuk pelanggan. Balas sekarang berdasarkan hasil di atas, '
@@ -47,6 +124,8 @@ class TurnMetrics:
     leaked_tool_text: int = 0
     # Keluhan dari laporkan_keluhan; router mengirimnya ke Nest setelah giliran.
     complaints: list[dict] = field(default_factory=list)
+    routed_intent: str | None = None
+    selected_route: str | None = None
     total_ms: float = 0.0
     error: str | None = None
 
@@ -69,42 +148,82 @@ async def run_turn(
     complaints: bool = True,
     recommender: Recommender | None = None,
     classify: Callable[[], Awaitable[Intent | None]] | None = None,
+    route_decision: RouteDecision | None = None,
+    provider_name: str | None = None,
 ) -> AsyncIterator[dict]:
     metrics = metrics or TurnMetrics()
     started = time.perf_counter()
-    intent = await classify() if classify else None
-    if intent == 'di_luar_topik' or is_general_task(message):
-        reply = 'Aku bisa membantu soal menu, pesanan, dan informasi restoran. Mau lihat menu?'
-        session.remember(message, reply, [])
-        metrics.first_text_ms = metrics.total_ms = (time.perf_counter() - started) * 1000
-        yield event('teks', {'delta': reply})
-        yield event('selesai', {'messageId': str(uuid.uuid4())})
-        return
     state = TurnState(catalog, WorkingCart(catalog, cart_lines), session)
     state.complaints_enabled = complaints
     state.recommender = recommender
     metrics.complaints = state.complaints
+
+    explicit_route = route_decision is not None
+    if route_decision is None and classify is not None:
+        classified = await classify()
+        if classified is not None:
+            route_decision = RouteDecision(
+                intent=classified,
+                route=INTENT_TO_ROUTE.get(classified, 'general_agent'),
+                confidence=None,
+                short_circuit=(classified == 'di_luar_topik'),
+            )
+
+    if is_general_task(message) and (route_decision is None or not route_decision.short_circuit):
+        route_decision = RouteDecision(
+            intent='di_luar_topik',
+            route='out_of_scope_guard',
+            confidence=route_decision.confidence if route_decision else None,
+            model_version=route_decision.model_version if route_decision else None,
+            short_circuit=True,
+        )
+
+    if route_decision is not None:
+        metrics.routed_intent = route_decision.intent
+        metrics.selected_route = route_decision.route
+
+    def build_done_payload() -> dict:
+        payload: dict = {'messageId': str(uuid.uuid4())}
+        if explicit_route and route_decision is not None:
+            payload['intent'] = route_decision.intent
+            payload['route'] = route_decision.route
+            payload['intentConfidence'] = route_decision.confidence
+            payload['shortCircuit'] = route_decision.short_circuit
+            if provider_name:
+                payload['provider'] = provider_name
+        return payload
+
+    if route_decision is not None and route_decision.short_circuit:
+        metrics.first_text_ms = (time.perf_counter() - started) * 1000
+        yield event('teks', {'delta': OUT_OF_SCOPE_REPLY})
+        tombol_cepat(state, QuickReplyArgs(pilihan=OUT_OF_SCOPE_QUICK_REPLIES))
+        if state.quick_replies:
+            yield event('tombol_cepat', {'pilihan': state.quick_replies})
+        session.remember(message, OUT_OF_SCOPE_REPLY, state.cards)
+        metrics.total_ms = (time.perf_counter() - started) * 1000
+        yield event('selesai', build_done_payload())
+        return
+
     context = turn_context(
         state.cart.describe(), session.upsell_done, catalog.context.tenant.openingStatus
     )
+    allowed_tools: frozenset[str] | None = None
+    system_text = system_prompt(catalog, complaints=complaints)
+    if route_decision is not None:
+        guidance = ROUTE_GUIDANCE.get(route_decision.route, '')
+        if guidance:
+            system_text += f'\nPetunjuk alur untuk giliran ini: {guidance}'
+        allowed_tools = ROUTE_ALLOWED_TOOLS.get(route_decision.route)
+
     messages: list[dict] = [
-        {'role': 'system', 'content': system_prompt(catalog, complaints=complaints)},
+        {'role': 'system', 'content': system_text},
         *session.llm_history(history_turns),
         {
             'role': 'user',
             'content': (f'{context}\n\nPESAN PELANGGAN:\n{message}'),
         },
     ]
-    guidance = {
-        'tanya_menu': 'Periksa katalog dan jawab pertanyaan menu menggunakan tool yang sesuai.',
-        'info_resto': 'Ambil informasi restoran dari konteks tenant atau tool info_tenant.',
-        'pemesanan': 'Ikuti alur keranjang dan periksa opsi wajib sebelum mengubah pesanan.',
-        'keluhan': 'Ikuti prosedur keluhan restoran dengan tool yang tersedia.',
-        'sapaan_penutup': 'Tanggapi sapaan dengan singkat dan ramah.',
-    }
-    if intent in guidance:
-        messages[0]['content'] += '\nPetunjuk alur untuk giliran ini: ' + guidance[intent]
-    tools = tool_definitions(complaints=complaints)
+    tools = tool_definitions(complaints=complaints, allowed_tools=allowed_tools)
     reply_parts: list[str] = []
     written_quick_replies: list[str] = []
     shown_status: list[str] = []
@@ -204,7 +323,7 @@ async def run_turn(
         yield event('tombol_cepat', {'pilihan': state.quick_replies})
     session.remember(message, ' '.join(reply_parts), state.cards)
     metrics.total_ms = (time.perf_counter() - started) * 1000
-    yield event('selesai', {'messageId': str(uuid.uuid4())})
+    yield event('selesai', build_done_payload())
 
 
 def _emit(text: str, step_text: list[str], reply_parts: list[str]) -> list[dict]:

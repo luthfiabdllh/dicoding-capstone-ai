@@ -1,6 +1,14 @@
 # dicoding-capstone-ai
 
-Layanan AI Tumbass (FastAPI). Saat ini berisi chatbot pemesanan; rekomendasi menu (roadmap backend `1.1.0`) akan menjadi modul di layanan yang sama.
+Layanan AI Tumbass (FastAPI) menangani chatbot, klasifikasi intent, rekomendasi menu, prediksi bahan dan analisis sentimen.
+
+## Harga dan ketersediaan menu dalam percakapan
+
+Untuk setiap pesan baru, [router](app/chatbot/router.py) meminta konteks restoran melalui [klien Nest](app/chatbot/nest_client.py) pada `GET /api/v1/internal/chatbot/context`. Backend membaca menu publik tenant melalui `CatalogService.getChatbotMenu`. [detail_menu](app/chatbot/tools.py) memberikan nilai `price` dan `effectiveAvailable` kepada model. [Keranjang](app/chatbot/cart.py) menolak item yang tidak tersedia. Data berlaku saat konteks diambil. Perubahan setelah itu diperiksa lagi pada pesan berikutnya.
+
+[Uji perubahan katalog](tests/chatbot/test_catalog_refresh.py) mengirim tiga pesan dalam sesi yang sama. Harga dan status yang diterima model berubah dari Rp20.000 tersedia menjadi Rp22.000 habis, lalu Rp22.000 tersedia. Uji memakai backend dan LLM tiruan. Uji ini memeriksa data yang diberikan kepada model. Verifikasi terpisah tetap diperlukan untuk jawaban akhir di deployment setelah perubahan menu.
+
+Jalankan `python -m pytest tests/chatbot/test_catalog_refresh.py tests/chatbot/test_cart.py tests/chatbot/test_intent_router.py -q`. Uji router nyata membutuhkan artefak yang dibuat dengan `python scripts/train_intent.py --version intent-v1.1.0 --check-gates`. Hasil pengujian percakapan tim tersedia pada [skenario K01–K10 dan O01–O10](https://github.com/luthfiabdllh/dicoding-capstone-testing/blob/main/reports/evaluation-evidence.md).
 
 Acuan: `../prd-chatbot.md` (apa dan mengapa) dan `../kontrak-chatbot.md` (kontrak dengan Nest dan frontend).
 
